@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** Creating an operation is now rejected when a parameter value contains the Unicode bidirectional control characters `U+202E` or `U+202C` (CVE-2021-42574). The validation can be disabled with `powerauth.service.operation.validateUnicodeControlChars=false` (env `POWERAUTH_SERVER_OPERATION_VALIDATE_UNICODE_CONTROL_CHARS`) [(#2482)](https://github.com/wultra/powerauth-server/issues/2482)
+- **Breaking:** Creating an operation is now rejected when a parameter value contains any of the Unicode bidirectional formatting characters `U+202A`-`U+202E` or `U+2066`-`U+2069` (CVE-2021-42574). The validation can be disabled with `powerauth.service.operation.validateUnicodeControlChars=false` (env `POWERAUTH_SERVER_OPERATION_VALIDATE_UNICODE_CONTROL_CHARS`) [(#2482)](https://github.com/wultra/powerauth-server/issues/2482)
 
 ### Fixed
 - Restored numeric (epoch-millisecond) serialization of operation callback timestamps, which regressed to ISO-8601 strings after the Jackson 3 upgrade and broke callback consumers that parse the timestamps as numbers [(#2436)](https://github.com/wultra/powerauth-server/issues/2436)

@@ -160,8 +160,8 @@ public class PowerAuthServiceConfiguration {
     private int temporaryBlockMultiplier;
 
     /**
-     * Whether operation parameter values are checked for the Unicode bidirectional control characters
-     * {@code U+202E} and {@code U+202C} (CVE-2021-42574). When enabled, creating an operation with such
+     * Whether operation parameter values are checked for the Unicode bidirectional formatting characters
+     * {@code U+202A}-{@code U+202E} and {@code U+2066}-{@code U+2069} (CVE-2021-42574). When enabled, creating an operation with such
      * a character in any parameter value is rejected.
      */
     @Value("${powerauth.service.operation.validateUnicodeControlChars:true}")

@@ -4,7 +4,7 @@
 ## Operation Parameter Validation
 
 <!-- begin box warning -->
-**Breaking change:** creating an operation is now rejected (`ERR0024` - invalid request) when any parameter value contains the Unicode bidirectional control character `U+202E` (right-to-left override) or `U+202C` (pop directional formatting).
+**Breaking change:** creating an operation is now rejected (`ERR0024` - invalid request) when any parameter value contains any of the Unicode bidirectional formatting characters `U+202A`-`U+202E` (LRE, RLE, PDF, LRO, RLO) and `U+2066`-`U+2069` (LRI, RLI, FSI, PDI).
 <!-- end -->
 
 These characters can make a value appear different from what the user actually approves (see [CVE-2021-42574](https://nvd.nist.gov/vuln/detail/CVE-2021-42574)). For example, the parameter `"amount": "\u202e5000\u202c"` would be displayed as `0005`.

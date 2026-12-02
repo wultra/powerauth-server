@@ -210,7 +210,7 @@ class OperationServiceBehaviorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\u202e5000\u202c", "5000\u202e", "\u202c5000"})
+    @ValueSource(strings = {"\u202e5000\u202c", "5000\u202e", "\u202c5000", "\u202a5000", "\u202b5000", "\u202d5000", "\u20665000", "\u20675000", "\u20685000", "5000\u2069"})
     void testCreateOperation_bidiControlCharactersRejected(final String value) {
         final OperationCreateRequest request = new OperationCreateRequest();
         request.setTemplateName("test-template-text");
