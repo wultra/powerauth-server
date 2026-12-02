@@ -310,7 +310,15 @@ public class OperationServiceBehavior {
                 logger.warn("TEXT parameter value: '{}' contains invalid characters.", parameter.getValue());
                 throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
             }
+            if (powerAuthServiceConfiguration.isValidateUnicodeControlChars() && containsForbiddenUnicodeControlChar(parameter.getValue())) {
+                logger.warn("Parameter '{}' contains a forbidden Unicode control character.", parameter.getKey());
+                throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
+            }
         }
+    }
+
+    static boolean containsForbiddenUnicodeControlChar(final String value) {
+        return value.indexOf('\u202E') >= 0 || value.indexOf('\u202C') >= 0;
     }
 
     static boolean isForbiddenAscii(final String value) {

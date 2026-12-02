@@ -160,6 +160,14 @@ public class PowerAuthServiceConfiguration {
     private int temporaryBlockMultiplier;
 
     /**
+     * Whether operation parameter values are checked for the Unicode bidirectional control characters
+     * {@code U+202E} and {@code U+202C} (CVE-2021-42574). When enabled, creating an operation with such
+     * a character in any parameter value is rejected.
+     */
+    @Value("${powerauth.service.operation.validateUnicodeControlChars:true}")
+    private boolean validateUnicodeControlChars;
+
+    /**
      * When validating the authentication code, how many iterations ahead to look in case authentication code verification fails for the first
      * counter value. The maximum supported value is 64.
      */

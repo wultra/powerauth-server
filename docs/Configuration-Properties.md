@@ -22,6 +22,14 @@ The PowerAuth Server uses the following public configuration properties:
 | `powerauth.service.applicationEnvironment` | `_empty_` | Application environment exposed in status endpoint |
 | `powerauth.service.restrictAccess` | `false` | Whether access to the REST API is restricted |
 
+
+## Operation Configuration
+
+| Property                                                  | Environment variable                                        | Default | Note                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|-----------------------------------------------------------|-------------------------------------------------------------|---------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `powerauth.service.operation.validateUnicodeControlChars` | `POWERAUTH_SERVER_OPERATION_VALIDATE_UNICODE_CONTROL_CHARS` | `true`  | Whether creating an operation is rejected when any parameter value contains the Unicode bidirectional control characters `U+202E` (right-to-left override) or `U+202C` (pop directional formatting), see [CVE-2021-42574](https://nvd.nist.gov/vuln/detail/CVE-2021-42574). Such characters can make a value look different from what is actually signed, e.g. `\u202e5000\u202c` is displayed as `0005`. Set to `false` to disable the validation; sanitization is then the responsibility of the integrating application. |
+
+
 ## Activation and Cryptography Configuration
 
 | Property                                                                 | Default     | Note                                                                                                                                                                                                                                                                                                                                                                        |
