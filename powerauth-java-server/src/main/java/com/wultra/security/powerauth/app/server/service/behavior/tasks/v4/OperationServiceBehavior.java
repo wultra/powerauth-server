@@ -1017,7 +1017,7 @@ public class OperationServiceBehavior {
                 final String operationId = source.getId();
                 final String expectedUserId = source.getUserId();
                 if (expectedUserId == null) {
-                    if (!operationActivationValidator.userHasActivationAbleToApprove(source, userId)) {
+                    if (operationActivationValidator.noActivationAbleToApprove(source, userId)) {
                         logger.warn("Operation ID: {} cannot be claimed by user: {}, no active activation matches the operation activation ID or flag.", operationId, userId);
                         throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
                     }
