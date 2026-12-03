@@ -16,3 +16,16 @@ The validation is **enabled by default**. Make sure your integrating application
 | `powerauth.service.operation.validateUnicodeControlChars` | `POWERAUTH_SERVER_OPERATION_VALIDATE_UNICODE_CONTROL_CHARS` | `true`  |
 
 See [Configuration Properties](Configuration-Properties.md) for details. Sanitization of operation parameters remains the responsibility of the integrating application.
+
+## Operation Activation Flag Enforcement
+
+<!-- begin box info -->
+An operation created with an `activationFlag` is now enforced in the operation claim and approval. Previously, the flag was used only for filtering operation lists.
+<!-- end -->
+
+The behavior is the same for the v3 and v4 operation APIs:
+
+- **Claim** (`/operation/claim`) of an operation without a user now fails (`Operation was not found.`) when the user has no `ACTIVE` activation that could approve the operation. Such an activation must belong to one of the operation applications, match the operation `activationId` (if set), and have the operation `activationFlag` (if set). The operation stays unclaimed.
+- **Approve** of an operation with an `activationFlag` now fails (`APPROVAL_FAILED`) unless `additionalData["activationId"]` of the approval request identifies an activation that has this flag, belongs to the operation user, and belongs to the application of the approval request. A missing or unknown `activationId` also fails the approval.
+
+Operations without `activationFlag` and `activationId` are not affected. Make sure your integrating application passes `activationId` in the approval additional data for operations with an activation flag.

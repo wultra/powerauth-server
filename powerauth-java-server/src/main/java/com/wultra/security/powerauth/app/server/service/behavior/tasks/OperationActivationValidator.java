@@ -1,0 +1,111 @@
+/*
+ * PowerAuth Server and related software components
+ * Copyright (C) 2026 Wultra s.r.o.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package com.wultra.security.powerauth.app.server.service.behavior.tasks;
+
+import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
+import com.wultra.security.powerauth.app.server.database.model.entity.ApplicationEntity;
+import com.wultra.security.powerauth.app.server.database.model.entity.OperationEntity;
+import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
+import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Validates that a user may claim, and an activation may approve, operations restricted by an activation ID or an activation flag.
+ *
+ * @author Lubos Racansky, lubos.racansky@wultra.com
+ */
+@Component
+@Slf4j
+@RequiredArgsConstructor
+public class OperationActivationValidator {
+
+    private static final String ATTR_ACTIVATION_ID = "activationId";
+
+    private final ActivationRepository activationRepository;
+
+    /**
+     * Check whether the user is not eligible to claim the operation, because the user has no active activation
+     * that is able to approve it.
+     * Such an activation must belong to one of the operation applications, match the operation activation ID
+     * (if the operation has one) and have the operation activation flag (if the operation has one).
+     * An operation without an activation ID and without an activation flag does not restrict the user.
+     *
+     * @param operation Operation to be claimed, must not be {@code null}.
+     * @param userId User claiming the operation, must not be {@code null}.
+     * @return {@code true} if the operation is restricted and the user has no such activation, {@code false} otherwise.
+     */
+    public boolean noActivationAbleToApprove(final OperationEntity operation, final String userId) {
+        final String requiredFlag = operation.getActivationFlag();
+        final String requiredActivationId = operation.getActivationId();
+        if (requiredFlag == null && requiredActivationId == null) {
+            return false;
+        }
+        final Set<String> applicationIds = operation.getApplications().stream()
+                .map(ApplicationEntity::getId)
+                .collect(Collectors.toSet());
+        return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream()
+                .filter(activation -> applicationIds.contains(activation.getApplication().getId()))
+                .filter(activation -> requiredActivationId == null || requiredActivationId.equals(activation.getActivationId()))
+                .noneMatch(activation -> requiredFlag == null || activation.getFlags().contains(requiredFlag));
+    }
+
+    /**
+     * Check whether the activation approving the operation has the activation flag required by the operation.
+     * The approving activation is identified by the {@code activationId} entry of the additional data.
+     * An operation without a required activation flag is always accepted.
+     *
+     * The activation must also belong to the operation user and to the application of the approval request.
+     * When a flag is required, the {@code activationId} entry must be present and be a {@link String},
+     * otherwise the check fails.
+     *
+     * @param operation Operation to be approved, must not be {@code null}; its user must already be verified against the approval request.
+     * @param applicationId Application ID of the approval request, may be {@code null} (the check then fails if a flag is required).
+     * @param additionalData Additional data of the approval request, must not be {@code null}.
+     * @return {@code true} if no flag is required, or the approving activation has the flag, belongs to the operation user
+     * and belongs to the application of the approval request; {@code false} otherwise.
+     */
+    public boolean approvingActivationHasFlag(
+            final OperationEntity operation,
+            final String applicationId,
+            final Map<String, Object> additionalData) {
+
+        final String requiredFlag = operation.getActivationFlag();
+        if (requiredFlag == null) {
+            return true;
+        }
+        final Object activationId = additionalData.get(ATTR_ACTIVATION_ID);
+        final boolean matches = activationId instanceof String id
+                && activationRepository.findById(id)
+                .filter(activation -> operation.getUserId() != null && operation.getUserId().equals(activation.getUserId()))
+                .filter(activation -> applicationId != null && applicationId.equals(activation.getApplication().getId()))
+                .map(ActivationRecordEntity::getFlags)
+                .filter(flags -> flags.contains(requiredFlag))
+                .isPresent();
+        if (!matches) {
+            logger.warn("action: activationFlagMatch, state: failed, operationId: {}, requiredFlag: {}, activationId: {}", operation.getId(), requiredFlag, activationId);
+        }
+        return matches;
+    }
+}

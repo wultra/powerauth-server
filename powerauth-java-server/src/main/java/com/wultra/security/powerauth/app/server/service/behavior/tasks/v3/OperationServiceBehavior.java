@@ -35,6 +35,7 @@ import com.wultra.security.powerauth.app.server.database.repository.ApplicationR
 import com.wultra.security.powerauth.app.server.database.repository.OperationRepository;
 import com.wultra.security.powerauth.app.server.database.repository.OperationTemplateRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.OperationActivationValidator;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.AuditType;
@@ -110,6 +111,7 @@ public class OperationServiceBehavior {
     private final ActivationRepository activationRepository;
     private final OperationQueryService operationQueryService;
     private final ActivationQueryService activationQueryService;
+    private final OperationActivationValidator operationActivationValidator;
 
     private final AuditingServiceBehavior audit;
 
@@ -392,6 +394,7 @@ public class OperationServiceBehavior {
             final PowerAuthCodeType factorEnum = SignatureTypeConverter.convert(authenticationCodeType);
             final ProximityCheckResult proximityCheckResult = fetchProximityCheckResult(operationEntity, request, currentInstant);
             final boolean activationIdMatches = activationIdMatches(request, operationEntity.getActivationId());
+            final boolean activationFlagMatches = operationActivationValidator.approvingActivationHasFlag(operationEntity, applicationId, additionalData);
             final boolean operationShouldFail = operationApprovalCustomizer.operationShouldFail(operationEntity, request);
             if (operationEntity.getApplications().contains(application.get()) // operation is approved by the expected application
                     && isDataEqual(operationEntity, data) // operation data matched the expected value
@@ -399,6 +402,7 @@ public class OperationServiceBehavior {
                     && operationEntity.getMaxFailureCount() > operationEntity.getFailureCount() // operation has sufficient attempts left (redundant check)
                     && proximityCheckPassed(proximityCheckResult)
                     && activationIdMatches // either Operation does not have assigned activationId or it has one, and it matches activationId from request
+                    && activationFlagMatches // either Operation does not require an activation flag or the approving activation has it
                     && !operationShouldFail) { // operation customizer can change the approval status by an external impulse
 
                 // Approve the operation
@@ -1012,6 +1016,10 @@ public class OperationServiceBehavior {
                 final String operationId = source.getId();
                 final String expectedUserId = source.getUserId();
                 if (expectedUserId == null) {
+                    if (operationActivationValidator.noActivationAbleToApprove(source, userId)) {
+                        logger.warn("Operation ID: {} cannot be claimed by user: {}, no active activation matches the operation activation ID or flag.", operationId, userId);
+                        throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
+                    }
                     source.setUserId(userId);
                     logger.info("Operation ID: {} will be assigned to the user {}.", operationId, userId);
                     return operationRepository.save(source);
