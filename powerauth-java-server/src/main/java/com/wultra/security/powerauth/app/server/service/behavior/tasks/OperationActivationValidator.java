@@ -75,32 +75,33 @@ public class OperationActivationValidator {
      * The approving activation is identified by the {@code activationId} entry of the additional data.
      * An operation without a required activation flag is always accepted.
      *
-     * The activation must also belong to the user and the application of the approval request.
+     * The activation must also belong to the operation user and to the application of the approval request.
      *
-     * @param operationId Operation ID, used for logging.
-     * @param userId User ID of the approval request.
+     * @param operation Operation to be approved, its user must already be verified against the approval request.
      * @param applicationId Application ID of the approval request.
      * @param additionalData Additional data of the approval request.
-     * @param requiredFlag Activation flag required by the operation, may be {@code null}.
      * @return {@code true} if no flag is required or the approving activation has it, {@code false} otherwise.
      */
-    public boolean approvingActivationHasFlag(final String operationId, final String userId, final String applicationId,
-                                              final Map<String, Object> additionalData, final String requiredFlag) {
+    public boolean approvingActivationHasFlag(
+            final OperationEntity operation,
+            final String applicationId,
+            final Map<String, Object> additionalData) {
+
+        final String requiredFlag = operation.getActivationFlag();
         if (requiredFlag == null) {
             return true;
         }
         final Object activationId = additionalData.get(ATTR_ACTIVATION_ID);
         final boolean matches = activationId instanceof String id
                 && activationRepository.findById(id)
-                .filter(activation -> userId != null && userId.equals(activation.getUserId()))
+                .filter(activation -> operation.getUserId() != null && operation.getUserId().equals(activation.getUserId()))
                 .filter(activation -> applicationId != null && applicationId.equals(activation.getApplication().getId()))
                 .map(ActivationRecordEntity::getFlags)
                 .filter(flags -> flags.contains(requiredFlag))
                 .isPresent();
         if (!matches) {
-            logger.warn("action: activationFlagMatch, state: failed, operationId: {}, requiredFlag: {}, activationId: {}", operationId, requiredFlag, activationId);
+            logger.warn("action: activationFlagMatch, state: failed, operationId: {}, requiredFlag: {}, activationId: {}", operation.getId(), requiredFlag, activationId);
         }
         return matches;
     }
-
 }
