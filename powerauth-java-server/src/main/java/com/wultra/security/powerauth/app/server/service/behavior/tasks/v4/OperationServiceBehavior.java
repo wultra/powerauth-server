@@ -90,6 +90,12 @@ public class OperationServiceBehavior {
     private static final String ATTR_DEVICE = "device";
 
     /**
+     * Unicode bidirectional formatting characters (CVE-2021-42574, Trojan Source): LRE, RLE, PDF, LRO, RLO (U+202A-U+202E)
+     * and LRI, RLI, FSI, PDI (U+2066-U+2069).
+     */
+    private static final Pattern PATTERN_FORBIDDEN_UNICODE_CONTROL = Pattern.compile("[\\u202A-\\u202E\\u2066-\\u2069]");
+
+    /**
      * All characters with ASCII code < 32 (except 10 line feed) are forbidden (e.g. \t should not be in the string).
      * The pattern is used with Matcher.find() to check if any forbidden characters are present in the string.
      * Previously the pattern contained '.*' prefix and suffix, this leads to very poor performance,
@@ -310,7 +316,15 @@ public class OperationServiceBehavior {
                 logger.warn("TEXT parameter value: '{}' contains invalid characters.", parameter.getValue());
                 throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
             }
+            if (powerAuthServiceConfiguration.isValidateUnicodeControlChars() && containsForbiddenUnicodeControlChar(parameter.getValue())) {
+                logger.warn("Parameter '{}' contains a forbidden Unicode control character.", parameter.getKey());
+                throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
+            }
         }
+    }
+
+    static boolean containsForbiddenUnicodeControlChar(final String value) {
+        return PATTERN_FORBIDDEN_UNICODE_CONTROL.matcher(value).find();
     }
 
     static boolean isForbiddenAscii(final String value) {

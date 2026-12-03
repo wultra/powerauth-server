@@ -19,6 +19,7 @@
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
 import com.wultra.core.http.common.headers.UserAgent;
+import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceConfiguration;
 import com.wultra.security.powerauth.app.server.database.model.entity.OperationEntity;
 import com.wultra.security.powerauth.app.server.database.repository.OperationRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ApplicationServiceBehavior;
@@ -34,6 +35,8 @@ import com.wultra.security.powerauth.client.model.response.v4.OperationUserActio
 import com.wultra.security.powerauth.crypto.lib.enums.PowerAuthCodeType;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
@@ -70,6 +73,9 @@ class OperationServiceBehaviorTest {
     private final com.wultra.security.powerauth.app.server.service.behavior.tasks.v4.OperationTemplateServiceBehavior templateService;
     private final ApplicationServiceBehavior applicationService;
     private final OperationRepository operationRepository;
+
+    @Autowired
+    private PowerAuthServiceConfiguration powerAuthServiceConfiguration;
 
     @Autowired
     public OperationServiceBehaviorTest(OperationServiceBehavior operationService, OperationTemplateServiceBehavior templateService, ApplicationServiceBehavior applicationService, OperationRepository operationRepository) throws GenericServiceException {
@@ -201,6 +207,35 @@ class OperationServiceBehaviorTest {
         request.getParameters().put("TEXT", "foo\thoo");
 
         assertThrows(GenericServiceException.class, () -> operationService.createOperation(request));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u202e5000\u202c", "5000\u202e", "\u202c5000", "\u202a5000", "\u202b5000", "\u202d5000", "\u20665000", "\u20675000", "\u20685000", "5000\u2069"})
+    void testCreateOperation_bidiControlCharactersRejected(final String value) {
+        final OperationCreateRequest request = new OperationCreateRequest();
+        request.setTemplateName("test-template-text");
+        request.setApplications(List.of(APP_ID));
+        request.setUserId("test-user");
+        request.getParameters().put("text", value);
+
+        assertThrows(GenericServiceException.class, () -> operationService.createOperation(request));
+    }
+
+    @Test
+    void testCreateOperation_bidiControlCharactersAllowedWhenValidationDisabled() throws Exception {
+        powerAuthServiceConfiguration.setValidateUnicodeControlChars(false);
+        try {
+            final OperationCreateRequest request = new OperationCreateRequest();
+            request.setTemplateName("test-template-text");
+            request.setApplications(List.of(APP_ID));
+            request.setUserId("test-user");
+            request.getParameters().put("text", "\u202e5000\u202c");
+
+            final OperationDetailResponse response = operationService.createOperation(request);
+            assertTrue(operationRepository.findOperationWithoutLock(response.getId()).isPresent());
+        } finally {
+            powerAuthServiceConfiguration.setValidateUnicodeControlChars(true);
+        }
     }
 
     @Test
