@@ -29,6 +29,7 @@ import com.wultra.security.powerauth.app.server.database.model.entity.Activation
 import com.wultra.security.powerauth.app.server.database.model.entity.ApplicationEntity;
 import com.wultra.security.powerauth.app.server.database.model.entity.OperationEntity;
 import com.wultra.security.powerauth.app.server.database.model.entity.OperationTemplateEntity;
+import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.OperationStatusDo;
 import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
 import com.wultra.security.powerauth.app.server.database.repository.ApplicationRepository;
@@ -392,6 +393,7 @@ public class OperationServiceBehavior {
             final PowerAuthCodeType factorEnum = SignatureTypeConverter.convert(authenticationCodeType);
             final ProximityCheckResult proximityCheckResult = fetchProximityCheckResult(operationEntity, request, currentInstant);
             final boolean activationIdMatches = activationIdMatches(request, operationEntity.getActivationId());
+            final boolean activationFlagMatches = activationFlagMatches(request, operationEntity.getActivationFlag());
             final boolean operationShouldFail = operationApprovalCustomizer.operationShouldFail(operationEntity, request);
             if (operationEntity.getApplications().contains(application.get()) // operation is approved by the expected application
                     && isDataEqual(operationEntity, data) // operation data matched the expected value
@@ -399,6 +401,7 @@ public class OperationServiceBehavior {
                     && operationEntity.getMaxFailureCount() > operationEntity.getFailureCount() // operation has sufficient attempts left (redundant check)
                     && proximityCheckPassed(proximityCheckResult)
                     && activationIdMatches // either Operation does not have assigned activationId or it has one, and it matches activationId from request
+                    && activationFlagMatches // either Operation does not require an activation flag or the approving activation has it
                     && !operationShouldFail) { // operation customizer can change the approval status by an external impulse
 
                 // Approve the operation
@@ -1012,6 +1015,10 @@ public class OperationServiceBehavior {
                 final String operationId = source.getId();
                 final String expectedUserId = source.getUserId();
                 if (expectedUserId == null) {
+                    if (!userHasActivationAbleToApprove(source, userId)) {
+                        logger.warn("Operation ID: {} cannot be claimed by user: {}, no active activation matches the operation activation ID or flag.", operationId, userId);
+                        throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
+                    }
                     source.setUserId(userId);
                     logger.info("Operation ID: {} will be assigned to the user {}.", operationId, userId);
                     return operationRepository.save(source);
@@ -1022,6 +1029,21 @@ public class OperationServiceBehavior {
             }
         }
         return source;
+    }
+
+    private boolean userHasActivationAbleToApprove(final OperationEntity operation, final String userId) {
+        final String requiredFlag = operation.getActivationFlag();
+        final String requiredActivationId = operation.getActivationId();
+        if (requiredFlag == null && requiredActivationId == null) {
+            return true;
+        }
+        final Set<String> applicationIds = operation.getApplications().stream()
+                .map(ApplicationEntity::getId)
+                .collect(Collectors.toSet());
+        return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream()
+                .filter(activation -> applicationIds.contains(activation.getApplication().getId()))
+                .filter(activation -> requiredActivationId == null || requiredActivationId.equals(activation.getActivationId()))
+                .anyMatch(activation -> requiredFlag == null || activation.getFlags().contains(requiredFlag));
     }
 
     private OperationEntity expireOperation(OperationEntity operationEntity, Date currentTimestamp) throws GenericServiceException {
@@ -1151,6 +1173,22 @@ public class OperationServiceBehavior {
             logger.warn("action: activationIdMatch, state: failed, operationId: {}, activationId: {}", request.getOperationId(), activationId);
             return false;
         }
+    }
+
+    private boolean activationFlagMatches(final OperationApproveRequest request, final String requiredFlag) {
+        if (requiredFlag == null) {
+            return true;
+        }
+        final Object activationId = request.getAdditionalData().get("activationId");
+        final boolean matches = activationId instanceof String id
+                && activationRepository.findById(id)
+                .map(ActivationRecordEntity::getFlags)
+                .filter(flags -> flags.contains(requiredFlag))
+                .isPresent();
+        if (!matches) {
+            logger.warn("action: activationFlagMatch, state: failed, operationId: {}, requiredFlag: {}, activationId: {}", request.getOperationId(), requiredFlag, activationId);
+        }
+        return matches;
     }
 
     private ProximityCheckResult fetchProximityCheckResult(final OperationEntity operation, final OperationApproveRequest request, final Instant now) {
