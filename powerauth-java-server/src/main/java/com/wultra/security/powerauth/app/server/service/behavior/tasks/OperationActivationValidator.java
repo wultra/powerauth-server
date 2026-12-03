@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Validates that activations are able to claim and approve operations restricted by an activation ID or an activation flag.
+ * Validates that a user may claim, and an activation may approve, operations restricted by an activation ID or an activation flag.
  *
  * @author Lubos Racansky, lubos.racansky@wultra.com
  */
@@ -46,13 +46,14 @@ public class OperationActivationValidator {
     private final ActivationRepository activationRepository;
 
     /**
-     * Check whether the user has no active activation that is able to approve the operation.
-     * The activation must belong to one of the operation applications, match the operation activation ID
+     * Check whether the user is not eligible to claim the operation, because the user has no active activation
+     * that is able to approve it.
+     * Such an activation must belong to one of the operation applications, match the operation activation ID
      * (if the operation has one) and have the operation activation flag (if the operation has one).
      * An operation without an activation ID and without an activation flag does not restrict the user.
      *
-     * @param operation Operation to be claimed.
-     * @param userId User claiming the operation.
+     * @param operation Operation to be claimed, must not be {@code null}.
+     * @param userId User claiming the operation, must not be {@code null}.
      * @return {@code true} if the operation is restricted and the user has no such activation, {@code false} otherwise.
      */
     public boolean noActivationAbleToApprove(final OperationEntity operation, final String userId) {
@@ -76,10 +77,12 @@ public class OperationActivationValidator {
      * An operation without a required activation flag is always accepted.
      *
      * The activation must also belong to the operation user and to the application of the approval request.
+     * When a flag is required, the {@code activationId} entry must be present and be a {@link String},
+     * otherwise the check fails.
      *
-     * @param operation Operation to be approved, its user must already be verified against the approval request.
-     * @param applicationId Application ID of the approval request.
-     * @param additionalData Additional data of the approval request.
+     * @param operation Operation to be approved, must not be {@code null}; its user must already be verified against the approval request.
+     * @param applicationId Application ID of the approval request, may be {@code null} (the check then fails if a flag is required).
+     * @param additionalData Additional data of the approval request, must not be {@code null}.
      * @return {@code true} if no flag is required, or the approving activation has the flag, belongs to the operation user
      * and belongs to the application of the approval request; {@code false} otherwise.
      */
