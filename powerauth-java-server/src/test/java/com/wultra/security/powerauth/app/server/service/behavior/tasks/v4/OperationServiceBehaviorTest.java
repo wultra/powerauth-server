@@ -737,6 +737,94 @@ class OperationServiceBehaviorTest {
     }
 
     @Test
+    void testOperationClaimWithActivationFlagSuccess() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId(USER_ID);
+
+        assertEquals(USER_ID, operationService.operationClaim(claimRequest).getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationFlagFailUserWithoutFlag() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("flag-nobody-has");
+
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId(USER_ID);
+
+        final GenericServiceException exception = assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertEquals("Operation was not found.", exception.getMessage());
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationFlagFailUserWithoutActivation() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag1");
+
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId("user_" + UUID.randomUUID());
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+    }
+
+    @Test
+    void testOperationApproveWithActivationFlagSuccess() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+
+        final OperationUserActionResponse response = operationService.attemptApproveOperation(createFlagApproveRequest(operationId, ACTIVATION_ID));
+
+        assertEquals(UserActionResult.APPROVED, response.getResult());
+    }
+
+    @Test
+    void testOperationApproveWithActivationFlagFailActivationWithoutFlag() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag2");
+
+        final OperationUserActionResponse response = operationService.attemptApproveOperation(createFlagApproveRequest(operationId, ACTIVATION_ID));
+
+        assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
+    }
+
+    @Test
+    void testOperationApproveWithActivationFlagFailMissingActivationId() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+
+        final OperationUserActionResponse response = operationService.attemptApproveOperation(createFlagApproveRequest(operationId, null));
+
+        assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
+    }
+
+    private String createAnonymousOperationWithFlag(final String flag) throws GenericServiceException {
+        final OperationCreateRequest request = new OperationCreateRequest();
+        request.setApplications(List.of("PA_Tests"));
+        request.setTemplateName("test-template");
+        request.setActivationFlag(flag);
+        return operationService.createOperation(request).getId();
+    }
+
+    private String createClaimedOperationWithFlag(final String flag) throws GenericServiceException {
+        final String operationId = createAnonymousOperationWithFlag(flag);
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId(USER_ID);
+        operationService.operationClaim(claimRequest);
+        return operationId;
+    }
+
+    private static OperationApproveRequest createFlagApproveRequest(final String operationId, final String activationId) {
+        final OperationApproveRequest approveRequest = createOperationApproveRequest(operationId);
+        approveRequest.setUserId(USER_ID);
+        if (activationId != null) {
+            approveRequest.getAdditionalData().put("activationId", activationId);
+        }
+        return approveRequest;
+    }
+
+    @Test
     void testOperationClaimFailDifferentUserId() throws Exception {
         final OperationCreateRequest operationCreateRequest = new OperationCreateRequest();
         operationCreateRequest.setApplications(Collections.singletonList(APP_ID));
