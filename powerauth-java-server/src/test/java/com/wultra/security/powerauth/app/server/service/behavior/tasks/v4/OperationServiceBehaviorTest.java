@@ -807,6 +807,30 @@ class OperationServiceBehaviorTest {
         assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
     }
 
+    @Test
+    void testOperationClaimWithActivationFlagFailBlockedActivation() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId("blockedUser");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationFlagFailActivationOfAnotherApplication() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId("otherAppUser");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
     private String createAnonymousOperationWithFlag(final String flag) throws GenericServiceException {
         final OperationCreateRequest request = new OperationCreateRequest();
         request.setApplications(List.of("PA_Tests"));
