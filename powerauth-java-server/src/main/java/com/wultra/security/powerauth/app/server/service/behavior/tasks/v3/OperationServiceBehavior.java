@@ -394,7 +394,7 @@ public class OperationServiceBehavior {
             final PowerAuthCodeType factorEnum = SignatureTypeConverter.convert(authenticationCodeType);
             final ProximityCheckResult proximityCheckResult = fetchProximityCheckResult(operationEntity, request, currentInstant);
             final boolean activationIdMatches = activationIdMatches(request, operationEntity.getActivationId());
-            final boolean activationFlagMatches = operationActivationValidator.approvingActivationHasFlag(operationId, additionalData, operationEntity.getActivationFlag());
+            final boolean activationFlagMatches = operationActivationValidator.approvingActivationHasFlag(operationId, userId, applicationId, additionalData, operationEntity.getActivationFlag());
             final boolean operationShouldFail = operationApprovalCustomizer.operationShouldFail(operationEntity, request);
             if (operationEntity.getApplications().contains(application.get()) // operation is approved by the expected application
                     && isDataEqual(operationEntity, data) // operation data matched the expected value

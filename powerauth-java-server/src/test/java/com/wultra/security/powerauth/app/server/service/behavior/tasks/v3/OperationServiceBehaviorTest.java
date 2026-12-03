@@ -798,6 +798,15 @@ class OperationServiceBehaviorTest {
         assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
     }
 
+    @Test
+    void testOperationApproveWithActivationFlagFailActivationOfAnotherUser() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+
+        final OperationUserActionResponse response = operationService.attemptApproveOperation(createFlagApproveRequest(operationId, "a1b2c3d4-0000-4000-8000-000000000001"));
+
+        assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
+    }
+
     private String createAnonymousOperationWithFlag(final String flag) throws GenericServiceException {
         final OperationCreateRequest request = new OperationCreateRequest();
         request.setApplications(List.of("PA_Tests"));
