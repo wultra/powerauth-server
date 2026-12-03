@@ -80,7 +80,8 @@ public class OperationActivationValidator {
      * @param operation Operation to be approved, its user must already be verified against the approval request.
      * @param applicationId Application ID of the approval request.
      * @param additionalData Additional data of the approval request.
-     * @return {@code true} if no flag is required or the approving activation has it, {@code false} otherwise.
+     * @return {@code true} if no flag is required, or the approving activation has the flag, belongs to the operation user
+     * and belongs to the application of the approval request; {@code false} otherwise.
      */
     public boolean approvingActivationHasFlag(
             final OperationEntity operation,
