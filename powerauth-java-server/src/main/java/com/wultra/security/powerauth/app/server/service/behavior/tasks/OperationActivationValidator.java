@@ -1,0 +1,99 @@
+/*
+ * PowerAuth Server and related software components
+ * Copyright (C) 2026 Wultra s.r.o.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package com.wultra.security.powerauth.app.server.service.behavior.tasks;
+
+import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
+import com.wultra.security.powerauth.app.server.database.model.entity.ApplicationEntity;
+import com.wultra.security.powerauth.app.server.database.model.entity.OperationEntity;
+import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
+import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Validates that activations are able to claim and approve operations restricted by an activation ID or an activation flag.
+ *
+ * @author Lubos Racansky, lubos.racansky@wultra.com
+ */
+@Component
+@Slf4j
+@RequiredArgsConstructor
+public class OperationActivationValidator {
+
+    private static final String ATTR_ACTIVATION_ID = "activationId";
+
+    private final ActivationRepository activationRepository;
+
+    /**
+     * Check whether the user has an active activation that is able to approve the operation.
+     * The activation must belong to one of the operation applications, match the operation activation ID
+     * (if the operation has one) and have the operation activation flag (if the operation has one).
+     * An operation without an activation ID and without an activation flag does not restrict the user.
+     *
+     * @param operation Operation to be claimed.
+     * @param userId User claiming the operation.
+     * @return {@code true} if the user has such an activation or the operation is not restricted, {@code false} otherwise.
+     */
+    public boolean userHasActivationAbleToApprove(final OperationEntity operation, final String userId) {
+        final String requiredFlag = operation.getActivationFlag();
+        final String requiredActivationId = operation.getActivationId();
+        if (requiredFlag == null && requiredActivationId == null) {
+            return true;
+        }
+        final Set<String> applicationIds = operation.getApplications().stream()
+                .map(ApplicationEntity::getId)
+                .collect(Collectors.toSet());
+        return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream()
+                .filter(activation -> applicationIds.contains(activation.getApplication().getId()))
+                .filter(activation -> requiredActivationId == null || requiredActivationId.equals(activation.getActivationId()))
+                .anyMatch(activation -> requiredFlag == null || activation.getFlags().contains(requiredFlag));
+    }
+
+    /**
+     * Check whether the activation approving the operation has the activation flag required by the operation.
+     * The approving activation is identified by the {@code activationId} entry of the additional data.
+     * An operation without a required activation flag is always accepted.
+     *
+     * @param operationId Operation ID, used for logging.
+     * @param additionalData Additional data of the approval request.
+     * @param requiredFlag Activation flag required by the operation, may be {@code null}.
+     * @return {@code true} if no flag is required or the approving activation has it, {@code false} otherwise.
+     */
+    public boolean approvingActivationHasFlag(final String operationId, final Map<String, Object> additionalData, final String requiredFlag) {
+        if (requiredFlag == null) {
+            return true;
+        }
+        final Object activationId = additionalData.get(ATTR_ACTIVATION_ID);
+        final boolean matches = activationId instanceof String id
+                && activationRepository.findById(id)
+                .map(ActivationRecordEntity::getFlags)
+                .filter(flags -> flags.contains(requiredFlag))
+                .isPresent();
+        if (!matches) {
+            logger.warn("action: activationFlagMatch, state: failed, operationId: {}, requiredFlag: {}, activationId: {}", operationId, requiredFlag, activationId);
+        }
+        return matches;
+    }
+
+}
