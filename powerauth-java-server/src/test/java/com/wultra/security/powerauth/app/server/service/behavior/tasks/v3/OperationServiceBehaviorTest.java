@@ -927,6 +927,53 @@ class OperationServiceBehaviorTest {
         assertEquals(USER_ID, response.getUserId());
     }
 
+    @Test
+    void testOperationClaimOfActivationIdRestrictedOperationUserOnlySuccess() throws Exception {
+        final String operationId = createAnonymousOperationWithActivationId(ACTIVATION_ID);
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, null));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    @Test
+    void testOperationClaimOfActivationIdRestrictedOperationMatchingActivationIdSuccess() throws Exception {
+        final String operationId = createAnonymousOperationWithActivationId(ACTIVATION_ID);
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, ACTIVATION_ID));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    @Test
+    void testOperationClaimOfActivationIdRestrictedOperationFailDifferentActivationId() throws Exception {
+        final String operationId = createAnonymousOperationWithActivationId(ACTIVATION_ID);
+        // another active activation of the same user
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, "e43a5dec-afea-4a10-a80b-b2183399f16b");
+
+        final GenericServiceException exception = assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertEquals("Operation was not found.", exception.getMessage());
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimOfActivationIdRestrictedOperationFailUserWithoutThatActivation() throws Exception {
+        final String operationId = createAnonymousOperationWithActivationId(ACTIVATION_ID);
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, "otherUser", null);
+
+        final GenericServiceException exception = assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertEquals("Operation was not found.", exception.getMessage());
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    private String createAnonymousOperationWithActivationId(final String activationId) throws GenericServiceException {
+        final String operationId = createAnonymousOperationWithFlag(null);
+        final OperationEntity operation = operationRepository.findOperationWithoutLock(operationId).orElseThrow();
+        operation.setActivationId(activationId);
+        operationRepository.save(operation);
+        return operationId;
+    }
+
     private static OperationClaimRequest createClaimRequest(final String operationId, final String userId, final String activationId) {
         final OperationClaimRequest claimRequest = new OperationClaimRequest();
         claimRequest.setOperationId(operationId);
