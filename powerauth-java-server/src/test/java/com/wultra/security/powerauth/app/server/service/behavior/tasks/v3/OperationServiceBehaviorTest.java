@@ -808,6 +808,22 @@ class OperationServiceBehaviorTest {
     }
 
     @Test
+    void testOperationApproveWithActivationFlagFailBlockedActivation() throws Exception {
+        final OperationCreateRequest createRequest = new OperationCreateRequest();
+        createRequest.setApplications(List.of("PA_Tests"));
+        createRequest.setTemplateName("test-template");
+        createRequest.setUserId("blockedUser");
+        createRequest.setActivationFlag("test-flag5");
+        final String operationId = operationService.createOperation(createRequest).getId();
+        final OperationApproveRequest approveRequest = createFlagApproveRequest(operationId, "a1b2c3d4-0000-4000-8000-000000000002");
+        approveRequest.setUserId("blockedUser");
+
+        final OperationUserActionResponse response = operationService.attemptApproveOperation(approveRequest);
+
+        assertEquals(UserActionResult.APPROVAL_FAILED, response.getResult());
+    }
+
+    @Test
     void testOperationApproveWithActivationFlagFailActivationOfAnotherApplication() throws Exception {
         // the operation allows both applications, so only the activation application check can reject the approval
         final OperationCreateRequest createRequest = new OperationCreateRequest();
