@@ -36,6 +36,7 @@ import com.wultra.security.powerauth.app.server.database.repository.OperationRep
 import com.wultra.security.powerauth.app.server.database.repository.OperationTemplateRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.OperationActivationValidator;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.OperationClaimHandler;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.v3.AuditingServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
@@ -113,6 +114,7 @@ public class OperationServiceBehavior {
     private final OperationQueryService operationQueryService;
     private final ActivationQueryService activationQueryService;
     private final OperationActivationValidator operationActivationValidator;
+    private final OperationClaimHandler operationClaimHandler;
 
     private final AuditingServiceBehavior audit;
 
@@ -808,7 +810,7 @@ public class OperationServiceBehavior {
             });
 
             final String userId = request.getUserId();
-            final OperationEntity operationClaimed = claimOperation(operation, userId, request.getActivationId(), currentTimestamp);
+            final OperationEntity operationClaimed = operationClaimHandler.claimOperation(operation, userId, request.getActivationId(), currentTimestamp);
             final OperationEntity operationUpdated = expireOperation(operationClaimed, currentTimestamp);
             final OperationDetailResponse operationDetailResponse = convertFromEntityAndFillOtp(operationUpdated);
             extendAndSetOperationDetailData(operationDetailResponse);
@@ -1006,39 +1008,6 @@ public class OperationServiceBehavior {
             case FAILED -> destination.setStatus(OperationStatus.FAILED);
         }
         return destination;
-    }
-
-    private OperationEntity claimOperation(OperationEntity source, String userId, String activationId, Date currentTimestamp) throws GenericServiceException {
-        // If a user accessing the operation is specified in the query, either claim the operation to that user,
-        // or check if the user is already granted to be able to access the operation.
-        if (userId == null) {
-            return source;
-        }
-
-        if (source.getStatus() != OperationStatusDo.PENDING || source.getTimestampExpires().before(currentTimestamp)) {
-            return source;
-        }
-
-        final String operationId = source.getId();
-        final String expectedUserId = source.getUserId();
-        final boolean claimedByAnotherUser = expectedUserId != null && !expectedUserId.equals(userId);
-        if (claimedByAnotherUser) {
-            logger.warn("Operation ID: {}, was accessed by user: {}, while previously assigned to user: {}.", operationId, userId, expectedUserId);
-            throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
-        }
-        // Without activationId, eligibility is checked only on the first claim (when the operation has no user yet); a given activationId is always checked.
-        if ((expectedUserId == null || activationId != null)
-                && operationActivationValidator.noActivationAbleToApprove(source, userId, activationId)) {
-            logger.warn("Operation ID: {} cannot be claimed by user: {} with activation: {}, no active activation matches the operation activation ID or flag.", operationId, userId, activationId);
-            throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
-        }
-        if (expectedUserId == null) {
-            source.setUserId(userId);
-            logger.info("Operation ID: {} will be assigned to the user {}.", operationId, userId);
-            return operationRepository.save(source);
-        }
-
-        return source;
     }
 
     private OperationEntity expireOperation(OperationEntity operationEntity, Date currentTimestamp) throws GenericServiceException {
