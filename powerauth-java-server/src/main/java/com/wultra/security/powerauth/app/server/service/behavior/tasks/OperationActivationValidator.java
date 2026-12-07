@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Validates that a user may claim, and an activation may approve, operations restricted by an activation ID or an activation flag.
@@ -68,11 +69,26 @@ public class OperationActivationValidator {
         final Set<String> applicationIds = operation.getApplications().stream()
                 .map(ApplicationEntity::getId)
                 .collect(Collectors.toSet());
-        return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream()
+        return findCandidateActivations(userId, requiredActivationId, claimingActivationId)
                 .filter(activation -> applicationIds.contains(activation.getApplication().getId()))
-                .filter(activation -> requiredActivationId == null || requiredActivationId.equals(activation.getActivationId()))
-                .filter(activation -> claimingActivationId == null || claimingActivationId.equals(activation.getActivationId()))
                 .noneMatch(activation -> requiredFlag == null || activation.getFlags().contains(requiredFlag));
+    }
+
+    /**
+     * Find ACTIVE activations of the user that may be considered for the claim.
+     * A direct lookup by ID is used when an activation ID is specified, the list query is used only otherwise.
+     */
+    private Stream<ActivationRecordEntity> findCandidateActivations(final String userId, final String requiredActivationId, final String claimingActivationId) {
+        if (requiredActivationId != null && claimingActivationId != null && !requiredActivationId.equals(claimingActivationId)) {
+            return Stream.empty();
+        }
+        final String activationId = claimingActivationId != null ? claimingActivationId : requiredActivationId;
+        if (activationId == null) {
+            return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream();
+        }
+        return activationRepository.findById(activationId).stream()
+                .filter(activation -> userId.equals(activation.getUserId()))
+                .filter(activation -> ActivationStatus.ACTIVE == activation.getActivationStatus());
     }
 
     /**
