@@ -831,6 +831,110 @@ class OperationServiceBehaviorTest {
         assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
     }
 
+    @Test
+    void testOperationClaimWithActivationIdSuccess() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, ACTIVATION_ID));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdFailActivationWithoutFlag() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+        // the user has another activation with the flag, but the claiming one has not
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, "e43a5dec-afea-4a10-a80b-b2183399f16b");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdFailActivationOfAnotherUser() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, "a1b2c3d4-0000-4000-8000-000000000001");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdFailBlockedActivation() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, "blockedUser", "a1b2c3d4-0000-4000-8000-000000000002");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdFailActivationOfAnotherApplication() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, "otherAppUser", "a1b2c3d4-0000-4000-8000-000000000003");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdFailUnknownActivation() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag("test-flag5");
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, UUID.randomUUID().toString());
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdOnUnrestrictedOperationSuccess() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag(null);
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, ACTIVATION_ID));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    @Test
+    void testOperationClaimWithActivationIdOnUnrestrictedOperationFailActivationOfAnotherUser() throws Exception {
+        final String operationId = createAnonymousOperationWithFlag(null);
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, "a1b2c3d4-0000-4000-8000-000000000001");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+        assertNull(operationRepository.findOperationWithoutLock(operationId).orElseThrow().getUserId());
+    }
+
+    @Test
+    void testOperationClaimRepeatedBySameUserWithActivationId() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, ACTIVATION_ID));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    @Test
+    void testOperationClaimRepeatedBySameUserFailActivationWithoutFlag() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+        final OperationClaimRequest claimRequest = createClaimRequest(operationId, USER_ID, "e43a5dec-afea-4a10-a80b-b2183399f16b");
+
+        assertThrows(GenericServiceException.class, () -> operationService.operationClaim(claimRequest));
+    }
+
+    @Test
+    void testOperationClaimRepeatedBySameUserWithoutActivationId() throws Exception {
+        final String operationId = createClaimedOperationWithFlag("test-flag5");
+
+        final OperationDetailResponse response = operationService.operationClaim(createClaimRequest(operationId, USER_ID, null));
+
+        assertEquals(USER_ID, response.getUserId());
+    }
+
+    private static OperationClaimRequest createClaimRequest(final String operationId, final String userId, final String activationId) {
+        final OperationClaimRequest claimRequest = new OperationClaimRequest();
+        claimRequest.setOperationId(operationId);
+        claimRequest.setUserId(userId);
+        claimRequest.setActivationId(activationId);
+        return claimRequest;
+    }
+
     private String createAnonymousOperationWithFlag(final String flag) throws GenericServiceException {
         final OperationCreateRequest request = new OperationCreateRequest();
         request.setApplications(List.of("PA_Tests"));

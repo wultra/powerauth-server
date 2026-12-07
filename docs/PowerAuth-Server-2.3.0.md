@@ -26,6 +26,8 @@ An operation created with an `activationFlag` is now enforced in the operation c
 The behavior is the same for the v3 and v4 operation APIs:
 
 - **Claim** (`/operation/claim`) of an operation without a user now fails (`Operation was not found.`) when the user has no `ACTIVE` activation that could approve the operation. Such an activation must belong to one of the operation applications, match the operation `activationId` (if set), and have the operation `activationFlag` (if set). The operation stays unclaimed.
+  - The `/operation/claim` request has a new optional `activationId`. When present, only this activation is considered: it must be `ACTIVE`, belong to the claiming user and to one of the operation applications, match the operation `activationId` (if set), and have the operation `activationFlag` (if set). It is validated for any operation (also without an activation flag) and also when the same user claims the operation repeatedly. Otherwise the claim fails with `Operation was not found.`.
+  - Claiming only with `userId` is still supported (e.g., for FIDO2); the user then needs at least one suitable activation, as described above.
 - **Approve** of an operation with an `activationFlag` now fails (`APPROVAL_FAILED`) unless `additionalData["activationId"]` of the approval request identifies an activation that has this flag, belongs to the operation user, and belongs to the application of the approval request. A missing or unknown `activationId` also fails the approval.
 
 Operations without `activationFlag` and `activationId` are not affected. Make sure your integrating application passes `activationId` in the approval additional data for operations with an activation flag.

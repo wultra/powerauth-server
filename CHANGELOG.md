@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Added an opt-in `includeDevicePublicKeys` request flag (default `false`) to the activation list, activation lookup, and v4 activation status APIs. When enabled, the response contains a `devicePublicKeys` map: `ECDSA_P256` for protocol v3, `ECDSA_P384` for v4, plus one ML-DSA key for hybrid v4 algorithms. Both keys of a hybrid activation must be verified together; a missing ML-DSA key must not lead to EC-only verification [(#2462)](https://github.com/wultra/powerauth-server/issues/2462)
+- Added an optional `activationId` to the operation claim request; when present, the claim is validated against this specific activation [(#2374)](https://github.com/wultra/powerauth-server/issues/2374)
 
 ### Changed
 

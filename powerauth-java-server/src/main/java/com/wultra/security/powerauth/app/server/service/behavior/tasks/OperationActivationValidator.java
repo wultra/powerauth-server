@@ -51,15 +51,18 @@ public class OperationActivationValidator {
      * Such an activation must belong to one of the operation applications, match the operation activation ID
      * (if the operation has one) and have the operation activation flag (if the operation has one).
      * An operation without an activation ID and without an activation flag does not restrict the user.
+     * <p>
+     * When the claiming activation ID is given, only that activation is considered, even for an unrestricted operation.
      *
      * @param operation Operation to be claimed, must not be {@code null}.
      * @param userId User claiming the operation, must not be {@code null}.
-     * @return {@code true} if the operation is restricted and the user has no such activation, {@code false} otherwise.
+     * @param claimingActivationId ID of the activation initiating the claim, may be {@code null} (any activation of the user is considered).
+     * @return {@code true} if the claim is restricted and the user has no such activation, {@code false} otherwise.
      */
-    public boolean noActivationAbleToApprove(final OperationEntity operation, final String userId) {
+    public boolean noActivationAbleToApprove(final OperationEntity operation, final String userId, final String claimingActivationId) {
         final String requiredFlag = operation.getActivationFlag();
         final String requiredActivationId = operation.getActivationId();
-        if (requiredFlag == null && requiredActivationId == null) {
+        if (requiredFlag == null && requiredActivationId == null && claimingActivationId == null) {
             return false;
         }
         final Set<String> applicationIds = operation.getApplications().stream()
@@ -68,6 +71,7 @@ public class OperationActivationValidator {
         return activationRepository.findByUserIdAndActivationStatusIn(userId, Set.of(ActivationStatus.ACTIVE), Pageable.unpaged()).stream()
                 .filter(activation -> applicationIds.contains(activation.getApplication().getId()))
                 .filter(activation -> requiredActivationId == null || requiredActivationId.equals(activation.getActivationId()))
+                .filter(activation -> claimingActivationId == null || claimingActivationId.equals(activation.getActivationId()))
                 .noneMatch(activation -> requiredFlag == null || activation.getFlags().contains(requiredFlag));
     }
 
