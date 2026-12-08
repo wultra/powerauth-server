@@ -2377,10 +2377,11 @@ REST endpoint: `POST /rest/v4/operation/claim`
 
 `OperationClaimRequest`
 
-| Type     | Name          | Description                                            |
-|----------|---------------|--------------------------------------------------------|
-| `String` | `operationId` | The identifier of the operation                        |
-| `String` | `userId`      | User identifier of the user, used for operation claim. |
+| Type     | Name           | Description                                                                                                                      |
+|----------|----------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `String` | `operationId`  | The identifier of the operation                                                                                                  |
+| `String` | `userId`       | User identifier of the user, used for operation claim.                                                                           |
+| `String` | `activationId` | Optional identifier of the activation initiating the claim. When present, this activation must be able to approve the operation. |
 
 #### Response
 

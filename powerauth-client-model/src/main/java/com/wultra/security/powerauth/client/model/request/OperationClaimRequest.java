@@ -20,6 +20,7 @@ package com.wultra.security.powerauth.client.model.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
@@ -43,5 +44,13 @@ public class OperationClaimRequest  {
     @Schema(description = "The identifier of the user")
     @NotBlank(message = "User ID must not be empty when requesting operation claim")
     private String userId;
+
+    /**
+     * Optional identifier of the activation initiating the claim.
+     * When present, this activation must be able to approve the operation.
+     */
+    @Schema(description = "The optional identifier of the activation initiating the claim")
+    @Size(max = 37)
+    private String activationId;
 
 }
