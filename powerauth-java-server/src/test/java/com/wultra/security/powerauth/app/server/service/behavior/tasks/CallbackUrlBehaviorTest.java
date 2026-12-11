@@ -44,6 +44,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -307,6 +308,53 @@ class CallbackUrlBehaviorTest {
                 "operationId", "07e927af-689a-43ac-bd21-291179801912",
                 "status", operation.getStatus(),
                 "statusReason", "USER_REQUEST");
+        verify(callbackUrlEventService).createAndSaveEventForProcessing(enabledCallback, expectedCallbackData);
+    }
+
+    @Sql("CallbackUrlBehaviorTest.testOperationCallbackContainsStatusReason.sql")
+    @Test
+    void testOperationCallbackStatusReasonWithoutStatus() {
+        when(callbackUrlEventService.obtainMaxAttempts(any()))
+                .thenReturn(1);
+        when(callbackUrlEventService.failureThresholdReached(any()))
+                .thenReturn(false);
+        when(callbackUrlEventService.createAndSaveEventForProcessing(any(), any()))
+                .thenReturn(new CallbackUrlEventEntity());
+
+        final OperationEntity operation = entityManager.find(OperationEntity.class, "07e927af-689a-43ac-bd21-291179801912");
+        final CallbackUrlEntity enabledCallback = entityManager.find(CallbackUrlEntity.class, "cba5f7aa-889e-4846-b97a-b6ba1bd51ad5");
+        enabledCallback.setAttributes(List.of("statusReason"));
+
+        tested.notifyCallbackListenersOnOperationChange(operation);
+
+        final Map<String, Object> expectedCallbackData = Map.of(
+                "type", "OPERATION",
+                "operationId", "07e927af-689a-43ac-bd21-291179801912",
+                "statusReason", "USER_REQUEST");
+        verify(callbackUrlEventService).createAndSaveEventForProcessing(enabledCallback, expectedCallbackData);
+    }
+
+    @Sql("CallbackUrlBehaviorTest.testOperationCallbackContainsStatusReason.sql")
+    @Test
+    void testOperationCallbackStatusReasonUnset() {
+        when(callbackUrlEventService.obtainMaxAttempts(any()))
+                .thenReturn(1);
+        when(callbackUrlEventService.failureThresholdReached(any()))
+                .thenReturn(false);
+        when(callbackUrlEventService.createAndSaveEventForProcessing(any(), any()))
+                .thenReturn(new CallbackUrlEventEntity());
+
+        final OperationEntity operation = entityManager.find(OperationEntity.class, "07e927af-689a-43ac-bd21-291179801912");
+        operation.setStatusReason(null);
+        final CallbackUrlEntity enabledCallback = entityManager.find(CallbackUrlEntity.class, "cba5f7aa-889e-4846-b97a-b6ba1bd51ad5");
+
+        tested.notifyCallbackListenersOnOperationChange(operation);
+
+        final Map<String, Object> expectedCallbackData = new HashMap<>();
+        expectedCallbackData.put("type", "OPERATION");
+        expectedCallbackData.put("operationId", "07e927af-689a-43ac-bd21-291179801912");
+        expectedCallbackData.put("status", operation.getStatus());
+        expectedCallbackData.put("statusReason", null);
         verify(callbackUrlEventService).createAndSaveEventForProcessing(enabledCallback, expectedCallbackData);
     }
 

@@ -34,6 +34,6 @@ Operations without `activationFlag` and `activationId` are not affected. Make su
 
 ## Operation Callback Status Reason
 
-The `OPERATION_STATUS_CHANGE` callback supports a new optional attribute `statusReason` with the reason of the operation status change (for example, the reason passed when the operation is canceled or rejected), or `null` when no reason was set.
+The `OPERATION_STATUS_CHANGE` callback supports a new optional attribute `statusReason` with the reason of the operation status change (currently only the reason passed when the operation is canceled), or `null` when no reason was set.
 
 The attribute is not sent by default. To receive it, add `statusReason` to the `attributes` of the callback using the callback create or update API. Existing callbacks are not affected.
