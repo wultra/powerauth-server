@@ -35,6 +35,7 @@ import org.springframework.test.context.jdbc.Sql;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,6 +124,17 @@ class OperationRepositoryTest {
 
         assertNotNull(operations3);
         assertEquals(2, operations3.size());
+    }
+
+    @Test
+    void testFindOperationsWithEmptyActivationFlags() {
+        final List<OperationEntity> operations = operationRepository.
+                findAllOperationsForUser(USER_ID, APPLICATION_IDS, null, List.of(), PAGEABLE).toList();
+
+        assertEquals(2, operations.size());
+        assertTrue(operations.stream()
+                .map(OperationEntity::getActivationFlag)
+                .allMatch(Objects::isNull));
     }
 
     /**

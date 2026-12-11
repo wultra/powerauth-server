@@ -43,9 +43,9 @@ import com.wultra.security.powerauth.app.server.service.model.AuditType;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
 import com.wultra.security.powerauth.app.server.service.persistence.ActivationQueryService;
 import com.wultra.security.powerauth.app.server.service.persistence.OperationQueryService;
-import com.wultra.security.powerauth.client.model.enumeration.v3.SignatureType;
 import com.wultra.security.powerauth.client.model.enumeration.OperationStatus;
 import com.wultra.security.powerauth.client.model.enumeration.UserActionResult;
+import com.wultra.security.powerauth.client.model.enumeration.v3.SignatureType;
 import com.wultra.security.powerauth.client.model.request.*;
 import com.wultra.security.powerauth.client.model.request.v3.OperationApproveRequest;
 import com.wultra.security.powerauth.client.model.response.v3.OperationDetailResponse;
@@ -61,6 +61,7 @@ import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.text.StringSubstitutor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -846,7 +847,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -891,7 +892,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -1192,7 +1193,10 @@ public class OperationServiceBehavior {
         return Optional.empty();
     }
 
-    private List<String> fetchActivationFlags(String activationId) {
+    /**
+     * @return flags of the activation (empty when it has none), or {@code null} when the activation is unknown, so no flag filtering is applied.
+     */
+    private @Nullable List<String> fetchActivationFlags(String activationId) {
         if (activationId != null) {
             logger.debug("Searching for operations with activationId: {}", activationId);
             final Optional<ActivationRecordEntity> activationRecord = activationQueryService.findActivationWithoutLock(activationId);
@@ -1201,7 +1205,7 @@ public class OperationServiceBehavior {
                 return flags != null ? flags : Collections.emptyList();
             }
         }
-        return Collections.emptyList();
+        return null;
     }
 
     private OperationServiceBehavior.OperationListRequest convert(final OperationListForUserRequest source) {

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the build time in `/actuator/info` showing `1980-02-01` when built with Maven 3.10 or newer [(#2468)](https://github.com/wultra/powerauth-server/issues/2468)
 - Fixed `UnsupportedOperationException` during v4 vault unlock caused by building the audit info from an immutable list [(#2472)](https://github.com/wultra/powerauth-server/issues/2472)
 - Fixed operation claim and approval ignoring the operation activation flag; claim now fails when the user has no active activation able to approve the operation, and approval fails when the approving activation lacks the required flag [(#2374)](https://github.com/wultra/powerauth-server/issues/2374)
+- Fixed operation list returning operations that require an activation flag to an activation without any flags [(#2486)](https://github.com/wultra/powerauth-server/issues/2486)
 
 ## [2.2.0] - 2026-07-20
 
