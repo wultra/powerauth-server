@@ -286,6 +286,30 @@ class CallbackUrlBehaviorTest {
         assertEquals(operation.getTimestampFinalized().getTime(), callbackData.get("timestampFinalized"));
     }
 
+    @Sql
+    @Test
+    void testOperationCallbackContainsStatusReason() {
+        when(callbackUrlEventService.obtainMaxAttempts(any()))
+                .thenReturn(1);
+        when(callbackUrlEventService.failureThresholdReached(any()))
+                .thenReturn(false);
+        when(callbackUrlEventService.createAndSaveEventForProcessing(any(), any()))
+                .thenReturn(new CallbackUrlEventEntity());
+
+        final OperationEntity operation = entityManager.find(OperationEntity.class, "07e927af-689a-43ac-bd21-291179801912");
+
+        tested.notifyCallbackListenersOnOperationChange(operation);
+
+        final CallbackUrlEntity enabledCallback = entityManager.find(CallbackUrlEntity.class, "cba5f7aa-889e-4846-b97a-b6ba1bd51ad5");
+
+        final Map<String, Object> expectedCallbackData = Map.of(
+                "type", "OPERATION",
+                "operationId", "07e927af-689a-43ac-bd21-291179801912",
+                "status", operation.getStatus(),
+                "statusReason", "USER_REQUEST");
+        verify(callbackUrlEventService).createAndSaveEventForProcessing(enabledCallback, expectedCallbackData);
+    }
+
     @Test
     void testPrepareCallbackDataActivation_withAdditionalData() {
         final CallbackUrlEntity callbackUrlEntity = new CallbackUrlEntity();

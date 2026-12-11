@@ -1520,6 +1520,7 @@ When creating a callback URL of type `OPERATION_STATUS_CHANGE`, following `attri
 - `additionalData`
 - `activationFlag`
 - `status`
+- `statusReason`
 - `data`
 - `failureCount`
 - `maxFailureCount`
@@ -1623,6 +1624,7 @@ When configuring a callback URL of type `OPERATION_STATUS_CHANGE`, following `at
 - `additionalData`
 - `activationFlag`
 - `status`
+- `statusReason`
 - `data`
 - `failureCount`
 - `maxFailureCount`
