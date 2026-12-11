@@ -51,7 +51,7 @@ public interface OperationQueryService {
      * @param userId User identifier.
      * @param applicationIds Application identifiers.
      * @param activationId Activation identifier.
-     * @param activationFlags Activation flags.
+     * @param activationFlags Flags of the activation, used only when the activation ID is specified; empty when the activation has no flags, never {@code null}.
      * @param pageable Pageable.
      * @return Stream of operations.
      */
@@ -62,7 +62,7 @@ public interface OperationQueryService {
      * @param userId User identifier.
      * @param applicationIds Application identifiers.
      * @param activationId Activation identifier.
-     * @param activationFlags Activation flags.
+     * @param activationFlags Flags of the activation, used only when the activation ID is specified; empty when the activation has no flags, never {@code null}.
      * @param pageable Pageable.
      * @return Stream of operations.
      */
