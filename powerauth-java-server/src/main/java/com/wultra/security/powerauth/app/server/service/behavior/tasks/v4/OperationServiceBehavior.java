@@ -62,7 +62,6 @@ import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.text.StringSubstitutor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -1194,10 +1193,7 @@ public class OperationServiceBehavior {
         return Optional.empty();
     }
 
-    /**
-     * @return flags of the activation (empty when it has none), or {@code null} when the activation is unknown, so no flag filtering is applied.
-     */
-    private @Nullable List<String> fetchActivationFlags(String activationId) {
+    private List<String> fetchActivationFlags(String activationId) {
         if (activationId != null) {
             logger.debug("Searching for operations with activationId: {}", activationId);
             final Optional<ActivationRecordEntity> activationRecord = activationQueryService.findActivationWithoutLock(activationId);
@@ -1206,7 +1202,7 @@ public class OperationServiceBehavior {
                 return flags != null ? flags : Collections.emptyList();
             }
         }
-        return null;
+        return Collections.emptyList();
     }
 
     private OperationListRequest convert(final OperationListForUserRequest source) {

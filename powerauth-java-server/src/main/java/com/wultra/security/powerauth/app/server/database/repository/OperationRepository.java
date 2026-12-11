@@ -53,7 +53,7 @@ public interface OperationRepository extends JpaRepository<OperationEntity, Stri
             WHERE o.userId = :userId
             AND a.id in :applicationIds
             AND (:activationId IS NULL OR o.activationId IS NULL OR o.activationId = :activationId)
-            AND (:activationFlags IS NULL OR o.activationFlag IS NULL OR o.activationFlag IN :activationFlags))
+            AND (:activationId IS NULL OR o.activationFlag IS NULL OR o.activationFlag IN :activationFlags))
             ORDER BY o.timestampCreated DESC
             """)
     Stream<OperationEntity> findAllOperationsForUser(String userId, List<String> applicationIds, String activationId, List<String> activationFlags, final Pageable pageable);
@@ -64,7 +64,7 @@ public interface OperationRepository extends JpaRepository<OperationEntity, Stri
             AND a.id IN :applicationIds
             AND o.status = com.wultra.security.powerauth.app.server.database.model.enumeration.OperationStatusDo.PENDING
             AND (:activationId IS NULL OR o.activationId IS NULL OR o.activationId = :activationId)
-            AND (:activationFlags IS NULL OR o.activationFlag IS NULL OR o.activationFlag IN :activationFlags))
+            AND (:activationId IS NULL OR o.activationFlag IS NULL OR o.activationFlag IN :activationFlags))
             ORDER BY o.timestampCreated DESC
             """)
     Stream<OperationEntity> findPendingOperationsForUser(String userId, List<String> applicationIds, String activationId, List<String> activationFlags, final Pageable pageable);
