@@ -627,6 +627,23 @@ class OperationServiceBehaviorTest {
     }
 
     /**
+     * Tests that listing operations for an unknown activation fails.
+     */
+    @Test
+    void testFindOperationsForUnknownActivation() {
+        final OperationListForUserRequest request = new OperationListForUserRequest();
+        request.setUserId(USER_ID);
+        request.setApplications(List.of("PA_Tests"));
+        request.setActivationId("unknown-activation-id");
+
+        final GenericServiceException allException = assertThrows(GenericServiceException.class, () -> operationService.findAllOperationsForUser(request));
+        final GenericServiceException pendingException = assertThrows(GenericServiceException.class, () -> operationService.findPendingOperationsForUser(request));
+
+        assertEquals("ERR0009", allException.getCode());
+        assertEquals("ERR0009", pendingException.getCode());
+    }
+
+    /**
      * Tests finding pending operations for a user without applying any filters.
      */
     @Test
