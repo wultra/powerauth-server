@@ -847,7 +847,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -892,7 +892,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -1193,16 +1193,18 @@ public class OperationServiceBehavior {
         return Optional.empty();
     }
 
-    private List<String> fetchActivationFlags(String activationId) {
-        if (activationId != null) {
-            logger.debug("Searching for operations with activationId: {}", activationId);
-            final Optional<ActivationRecordEntity> activationRecord = activationQueryService.findActivationWithoutLock(activationId);
-            if (activationRecord.isPresent()) {
-                final List<String> flags = activationRecord.get().getFlags();
-                return flags != null ? flags : Collections.emptyList();
-            }
+    private List<String> fetchActivationFlags(String activationId) throws GenericServiceException {
+        if (activationId == null) {
+            return Collections.emptyList();
         }
-        return Collections.emptyList();
+        logger.debug("Searching for operations with activationId: {}", activationId);
+        final ActivationRecordEntity activation = activationQueryService.findActivationWithoutLock(activationId)
+                .orElseThrow(() -> {
+                    logger.warn("Activation not found for operation list, activation ID: {}", activationId);
+                    return localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_NOT_FOUND);
+                });
+        final List<String> flags = activation.getFlags();
+        return flags != null ? flags : Collections.emptyList();
     }
 
     private OperationListRequest convert(final OperationListForUserRequest source) {

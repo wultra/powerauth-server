@@ -608,6 +608,42 @@ class OperationServiceBehaviorTest {
     }
 
     /**
+     * Tests that an activation without flags does not see operations requiring an activation flag.
+     */
+    @Test
+    void testFindOperationsForActivationWithoutFlags() throws Exception {
+        final OperationListForUserRequest request = new OperationListForUserRequest();
+        request.setUserId("noFlagUser");
+        request.setApplications(List.of("PA_Tests"));
+        request.setActivationId("a1b2c3d4-0000-4000-8000-000000000004");
+        request.setPageNumber(0);
+        request.setPageSize(10);
+
+        final OperationListResponse allOperations = operationService.findAllOperationsForUser(request);
+        final OperationListResponse pendingOperations = operationService.findPendingOperationsForUser(request);
+
+        assertThat(allOperations).extracting(OperationDetailResponse::getId).containsExactly("c0ffee00-0000-4000-8000-000000000002");
+        assertThat(pendingOperations).extracting(OperationDetailResponse::getId).containsExactly("c0ffee00-0000-4000-8000-000000000002");
+    }
+
+    /**
+     * Tests that listing operations for an unknown activation fails.
+     */
+    @Test
+    void testFindOperationsForUnknownActivation() {
+        final OperationListForUserRequest request = new OperationListForUserRequest();
+        request.setUserId(USER_ID);
+        request.setApplications(List.of("PA_Tests"));
+        request.setActivationId("unknown-activation-id");
+
+        final GenericServiceException allException = assertThrows(GenericServiceException.class, () -> operationService.findAllOperationsForUser(request));
+        final GenericServiceException pendingException = assertThrows(GenericServiceException.class, () -> operationService.findPendingOperationsForUser(request));
+
+        assertEquals("ERR0009", allException.getCode());
+        assertEquals("ERR0009", pendingException.getCode());
+    }
+
+    /**
      * Tests finding pending operations for a user without applying any filters.
      */
     @Test

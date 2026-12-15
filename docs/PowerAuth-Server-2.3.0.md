@@ -32,6 +32,15 @@ The behavior is the same for the v3 and v4 operation APIs:
 
 Operations without `activationFlag` and `activationId` are not affected. Make sure your integrating application passes `activationId` in the approval additional data for operations with an activation flag.
 
+## Operation List With Activation
+
+The operation list APIs (`/operation/list` and `/operation/list/pending`, both v3 and v4) behave as follows when the request contains `activationId`:
+
+- An activation without any flags now lists only operations that do not require an activation flag. Previously, such an activation was also shown operations requiring a flag.
+- An unknown (e.g., stale or deleted) `activationId` now fails with the `ERR0009` error (activation not found). Previously, the list was returned without filtering by the activation flags. Make sure your integrating application handles this error.
+
+Requests without `activationId` are not affected.
+
 ## Operation Callback Status Reason
 
 The `OPERATION_STATUS_CHANGE` callback supports a new optional attribute `statusReason` with the reason of the operation status change (currently only the reason passed when the operation is canceled), or `null` when no reason was set.
