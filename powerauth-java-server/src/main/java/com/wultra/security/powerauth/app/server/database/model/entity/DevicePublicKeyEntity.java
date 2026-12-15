@@ -23,6 +23,8 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.util.ProxyUtils;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Objects;
 
 /**
@@ -33,7 +35,10 @@ import java.util.Objects;
 @Entity
 @Table(name = "pa_device_public_key")
 @Getter @Setter
-public class DevicePublicKeyEntity {
+public class DevicePublicKeyEntity implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     @Id
     @SequenceGenerator(name = "pa_device_public_key", sequenceName = "pa_device_public_key_seq", allocationSize = 1)
