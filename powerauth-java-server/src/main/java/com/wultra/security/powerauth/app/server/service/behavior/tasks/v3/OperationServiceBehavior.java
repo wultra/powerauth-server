@@ -35,6 +35,8 @@ import com.wultra.security.powerauth.app.server.database.repository.ApplicationR
 import com.wultra.security.powerauth.app.server.database.repository.OperationRepository;
 import com.wultra.security.powerauth.app.server.database.repository.OperationTemplateRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.OperationActivationValidator;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.OperationClaimHandler;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.AuditType;
@@ -89,6 +91,12 @@ public class OperationServiceBehavior {
     private static final String ATTR_DEVICE = "device";
 
     /**
+     * Unicode bidirectional formatting characters (CVE-2021-42574, Trojan Source): LRE, RLE, PDF, LRO, RLO (U+202A-U+202E)
+     * and LRI, RLI, FSI, PDI (U+2066-U+2069).
+     */
+    private static final Pattern PATTERN_FORBIDDEN_UNICODE_CONTROL = Pattern.compile("[\\u202A-\\u202E\\u2066-\\u2069]");
+
+    /**
      * All characters with ASCII code < 32 (except 10 line feed) are forbidden (e.g. \t should not be in the string).
      * The pattern is used with Matcher.find() to check if any forbidden characters are present in the string.
      * Previously the pattern contained '.*' prefix and suffix, this leads to very poor performance,
@@ -104,6 +112,8 @@ public class OperationServiceBehavior {
     private final ActivationRepository activationRepository;
     private final OperationQueryService operationQueryService;
     private final ActivationQueryService activationQueryService;
+    private final OperationActivationValidator operationActivationValidator;
+    private final OperationClaimHandler operationClaimHandler;
 
     private final AuditingServiceBehavior audit;
 
@@ -309,7 +319,15 @@ public class OperationServiceBehavior {
                 logger.warn("TEXT parameter value: '{}' contains invalid characters.", parameter.getValue());
                 throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
             }
+            if (powerAuthServiceConfiguration.isValidateUnicodeControlChars() && containsForbiddenUnicodeControlChar(parameter.getValue())) {
+                logger.warn("Parameter '{}' contains a forbidden Unicode control character.", parameter.getKey());
+                throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
+            }
         }
+    }
+
+    static boolean containsForbiddenUnicodeControlChar(final String value) {
+        return PATTERN_FORBIDDEN_UNICODE_CONTROL.matcher(value).find();
     }
 
     static boolean isForbiddenAscii(final String value) {
@@ -378,6 +396,7 @@ public class OperationServiceBehavior {
             final PowerAuthCodeType factorEnum = SignatureTypeConverter.convert(authenticationCodeType);
             final ProximityCheckResult proximityCheckResult = fetchProximityCheckResult(operationEntity, request, currentInstant);
             final boolean activationIdMatches = activationIdMatches(request, operationEntity.getActivationId());
+            final boolean activationFlagMatches = operationActivationValidator.approvingActivationHasFlag(operationEntity, applicationId, additionalData);
             final boolean operationShouldFail = operationApprovalCustomizer.operationShouldFail(operationEntity, request);
             if (operationEntity.getApplications().contains(application.get()) // operation is approved by the expected application
                     && isDataEqual(operationEntity, data) // operation data matched the expected value
@@ -385,6 +404,7 @@ public class OperationServiceBehavior {
                     && operationEntity.getMaxFailureCount() > operationEntity.getFailureCount() // operation has sufficient attempts left (redundant check)
                     && proximityCheckPassed(proximityCheckResult)
                     && activationIdMatches // either Operation does not have assigned activationId or it has one, and it matches activationId from request
+                    && activationFlagMatches // either Operation does not require an activation flag or the approving activation has it
                     && !operationShouldFail) { // operation customizer can change the approval status by an external impulse
 
                 // Approve the operation
@@ -789,7 +809,7 @@ public class OperationServiceBehavior {
             });
 
             final String userId = request.getUserId();
-            final OperationEntity operationClaimed = claimOperation(operation, userId, currentTimestamp);
+            final OperationEntity operationClaimed = operationClaimHandler.claimOperation(operation, userId, request.getActivationId(), currentTimestamp);
             final OperationEntity operationUpdated = expireOperation(operationClaimed, currentTimestamp);
             final OperationDetailResponse operationDetailResponse = convertFromEntityAndFillOtp(operationUpdated);
             extendAndSetOperationDetailData(operationDetailResponse);
@@ -826,7 +846,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findAllOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -871,7 +891,7 @@ public class OperationServiceBehavior {
             final List<String> activationFlags = fetchActivationFlags(activationId);
 
             final OperationListResponse result = new OperationListResponse();
-            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags.isEmpty() ? null : activationFlags, operationListRequest.pageable())) {
+            try (final Stream<OperationEntity> operationsForUser = operationQueryService.findPendingOperationsForUser(userId, applicationIds, activationId, activationFlags, operationListRequest.pageable())) {
                 operationsForUser.forEach(op -> {
                     final OperationEntity operationEntity;
                     try {
@@ -987,27 +1007,6 @@ public class OperationServiceBehavior {
             case FAILED -> destination.setStatus(OperationStatus.FAILED);
         }
         return destination;
-    }
-
-    private OperationEntity claimOperation(OperationEntity source, String userId, Date currentTimestamp) throws GenericServiceException {
-        // If a user accessing the operation is specified in the query, either claim the operation to that user,
-        // or check if the user is already granted to be able to access the operation.
-        if (userId != null) {
-            if (OperationStatusDo.PENDING.equals(source.getStatus())
-                    && source.getTimestampExpires().after(currentTimestamp)) {
-                final String operationId = source.getId();
-                final String expectedUserId = source.getUserId();
-                if (expectedUserId == null) {
-                    source.setUserId(userId);
-                    logger.info("Operation ID: {} will be assigned to the user {}.", operationId, userId);
-                    return operationRepository.save(source);
-                } else if (!expectedUserId.equals(userId)) {
-                    logger.warn("Operation ID: {}, was accessed by user: {}, while previously assigned to user: {}.", operationId, userId, expectedUserId);
-                    throw localizationProvider.buildExceptionForCode(ServiceError.OPERATION_NOT_FOUND);
-                }
-            }
-        }
-        return source;
     }
 
     private OperationEntity expireOperation(OperationEntity operationEntity, Date currentTimestamp) throws GenericServiceException {
@@ -1193,16 +1192,18 @@ public class OperationServiceBehavior {
         return Optional.empty();
     }
 
-    private List<String> fetchActivationFlags(String activationId) {
-        if (activationId != null) {
-            logger.debug("Searching for operations with activationId: {}", activationId);
-            final Optional<ActivationRecordEntity> activationRecord = activationQueryService.findActivationWithoutLock(activationId);
-            if (activationRecord.isPresent()) {
-                final List<String> flags = activationRecord.get().getFlags();
-                return flags != null ? flags : Collections.emptyList();
-            }
+    private List<String> fetchActivationFlags(String activationId) throws GenericServiceException {
+        if (activationId == null) {
+            return Collections.emptyList();
         }
-        return Collections.emptyList();
+        logger.debug("Searching for operations with activationId: {}", activationId);
+        final ActivationRecordEntity activation = activationQueryService.findActivationWithoutLock(activationId)
+                .orElseThrow(() -> {
+                    logger.warn("Activation not found for operation list, activation ID: {}", activationId);
+                    return localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_NOT_FOUND);
+                });
+        final List<String> flags = activation.getFlags();
+        return flags != null ? flags : Collections.emptyList();
     }
 
     private OperationServiceBehavior.OperationListRequest convert(final OperationListForUserRequest source) {

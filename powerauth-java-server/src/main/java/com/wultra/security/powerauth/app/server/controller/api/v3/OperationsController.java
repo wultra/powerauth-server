@@ -100,7 +100,7 @@ public class OperationsController {
     @PostMapping("/claim")
     public ObjectResponse<OperationDetailResponse> operationClaim(@Valid @RequestBody ObjectRequest<OperationClaimRequest> request) throws Exception {
         final OperationClaimRequest req = request.getRequestObject();
-        logger.info("action: operationClaim, state: initiated, operationId: {}, userId: {}", req.getOperationId(), req.getUserId());
+        logger.info("action: operationClaim, state: initiated, operationId: {}, userId: {}, activationId: {}", req.getOperationId(), req.getUserId(), req.getActivationId());
         logger.debug("action: operationClaim, state: initiated, request: {}", request);
         final ObjectResponse<OperationDetailResponse> response = new ObjectResponse<>(service.operationClaim(req));
         logger.info("action: operationClaim, state: succeeded");

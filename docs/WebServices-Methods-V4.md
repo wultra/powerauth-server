@@ -1766,6 +1766,7 @@ When creating a callback URL of type `OPERATION_STATUS_CHANGE`, following `attri
 - `additionalData`
 - `activationFlag`
 - `status`
+- `statusReason`
 - `data`
 - `failureCount`
 - `maxFailureCount`
@@ -1869,6 +1870,7 @@ When configuring a callback URL of type `OPERATION_STATUS_CHANGE`, following `at
 - `additionalData`
 - `activationFlag`
 - `status`
+- `statusReason`
 - `data`
 - `failureCount`
 - `maxFailureCount`
@@ -2377,10 +2379,11 @@ REST endpoint: `POST /rest/v4/operation/claim`
 
 `OperationClaimRequest`
 
-| Type     | Name          | Description                                            |
-|----------|---------------|--------------------------------------------------------|
-| `String` | `operationId` | The identifier of the operation                        |
-| `String` | `userId`      | User identifier of the user, used for operation claim. |
+| Type     | Name           | Description                                                                                                                      |
+|----------|----------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `String` | `operationId`  | The identifier of the operation                                                                                                  |
+| `String` | `userId`       | User identifier of the user, used for operation claim.                                                                           |
+| `String` | `activationId` | Optional identifier of the activation initiating the claim. When present, this activation must be able to approve the operation. |
 
 #### Response
 
@@ -2426,7 +2429,7 @@ REST endpoint: `POST /rest/v4/operation/list/pending`
 | `List<String>` | `applications` | Associated application identifiers                                                                                                                                              |
 | `Integer`      | `pageNumber`   | Optional. The number of the page to fetch in the paginated results. Starts from 0, where 0 refers to the first page. If not provided, defaults to 0.                            |
 | `Integer`      | `pageSize`     | Optional. The number of records per page in the paginated results. This determines the total number of records shown in each page of results. If not provided, defaults to 500. |
-| `String`       | `activationId` | Optional. An identifier of activation when the list is requested on a particular device                                                                                         |
+| `String`       | `activationId` | Optional. An identifier of activation when the list is requested on a particular device; operations requiring an activation flag are listed only when the activation has the flag. Fails with `ERR0009` when the activation does not exist |
 
 
 #### Response
@@ -2475,7 +2478,7 @@ REST endpoint: `POST /rest/v4/operation/list`
 | `List<String>` | `applications` | Associated application identifiers                                                                                                                                              |
 | `Integer`      | `pageNumber`   | Optional. The number of the page to fetch in the paginated results. Starts from 0, where 0 refers to the first page. If not provided, defaults to 0.                            |
 | `Integer`      | `pageSize`     | Optional. The number of records per page in the paginated results. This determines the total number of records shown in each page of results. If not provided, defaults to 500. |
-| `String`       | `activationId` | Optional. An identifier of activation when the list is requested on a particular device                                                                                         |
+| `String`       | `activationId` | Optional. An identifier of activation when the list is requested on a particular device; operations requiring an activation flag are listed only when the activation has the flag. Fails with `ERR0009` when the activation does not exist |
 
 
 #### Response

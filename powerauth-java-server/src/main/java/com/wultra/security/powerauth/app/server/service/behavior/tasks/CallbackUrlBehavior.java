@@ -444,6 +444,9 @@ public class CallbackUrlBehavior {
         if (callbackUrlEntity.getAttributes().contains("status")) {
             callbackData.put("status", operation.getStatus());
         }
+        if (callbackUrlEntity.getAttributes().contains("statusReason")) {
+            callbackData.put("statusReason", operation.getStatusReason());
+        }
         if (callbackUrlEntity.getAttributes().contains("data")) {
             callbackData.put("data", operation.getData());
         }
