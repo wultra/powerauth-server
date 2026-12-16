@@ -20,6 +20,7 @@ package com.wultra.security.powerauth.app.server.service.behavior.tasks;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthPageableConfiguration;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceConfiguration;
 import com.wultra.security.powerauth.app.server.converter.ActivationStatusConverter;
+import com.wultra.security.powerauth.app.server.converter.DevicePublicKeysConverter;
 import com.wultra.security.powerauth.app.server.database.model.AdditionalInformation;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationOtpValidation;
@@ -31,6 +32,7 @@ import com.wultra.security.powerauth.app.server.service.exceptions.GenericServic
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
 import com.wultra.security.powerauth.app.server.service.persistence.ActivationQueryService;
+import com.wultra.security.powerauth.app.server.service.crypto.KeyProvider;
 import com.wultra.security.powerauth.client.model.entity.Activation;
 import com.wultra.security.powerauth.client.model.enumeration.ActivationProtocol;
 import com.wultra.security.powerauth.client.model.request.*;
@@ -82,6 +84,9 @@ public class ActivationServiceBehavior {
 
     private final ActivationQueryService activationQueryService;
     private final ActivationRepository activationRepository;
+    private final ActivationBlockService activationBlockService;
+    private final DevicePublicKeysConverter devicePublicKeysConverter;
+    private final KeyProvider keyProvider;
 
     // Prepare converters
     private final ActivationStatusConverter activationStatusConverter = new ActivationStatusConverter();
@@ -115,12 +120,24 @@ public class ActivationServiceBehavior {
                 activationsList = activationQueryService.findByApplicationIdAndUserIdAndActivationStatusIn(applicationId, userId, activationStatuses, pageable);
             }
 
+            if (request.isIncludeDevicePublicKeys()) {
+                keyProvider.prefetchDevicePublicKeys(activationsList);
+            }
+
             final GetActivationListForUserResponse response = new GetActivationListForUserResponse();
             response.setUserId(userId);
             if (activationsList != null) {
                 for (ActivationRecordEntity activation : activationsList) {
 
                     activationRemoveServiceBehavior.deactivatePendingActivation(timestamp, activation, false);
+
+                    // Expire temporary block before reading status
+                    activationBlockService.expireTemporaryBlockIfRequired(activation, timestamp);
+
+                    // Skip activation in case it's status changed and it is not present in the request
+                    if (!activationStatuses.contains(activation.getActivationStatus())) {
+                        continue;
+                    }
 
                     if (!protocols.contains(convert(activation.getProtocol()))) { // skip authenticators that were not required
                         continue;
@@ -141,6 +158,7 @@ public class ActivationServiceBehavior {
                     activationServiceItem.setTimestampCreated(activation.getTimestampCreated());
                     activationServiceItem.setTimestampLastUsed(activation.getTimestampLastUsed());
                     activationServiceItem.setTimestampLastChange(activation.getTimestampLastChange());
+                    activationServiceItem.setTimestampBlockExpire(activation.getTimestampBlockExpire());
                     activationServiceItem.setUserId(activation.getUserId());
                     activationServiceItem.setApplicationId(activation.getApplication().getId());
                     // Unknown version is converted to 0 in service
@@ -148,6 +166,9 @@ public class ActivationServiceBehavior {
                     activationServiceItem.setFailedAttempts(activation.getFailedAttempts());
                     activationServiceItem.setMaxFailedAttempts(activation.getMaxFailedAttempts());
                     activationServiceItem.setDevicePublicKeyBase64(activation.getDevicePublicKeyBase64());
+                    if (request.isIncludeDevicePublicKeys()) {
+                        activationServiceItem.getDevicePublicKeys().putAll(devicePublicKeysConverter.toDevicePublicKeys(activation));
+                    }
                     activationServiceItem.setAdditionalData(activation.getAdditionalData());
                     activationServiceItem.setParentActivationId(activation.getParentActivation() != null ? activation.getParentActivation().getActivationId() : null);
                     activationServiceItem.setTransferType(convert(activation.getTransferType()));
@@ -239,6 +260,10 @@ public class ActivationServiceBehavior {
                 filteredActivationList.addAll(activationsList);
             }
 
+            if (request.isIncludeDevicePublicKeys()) {
+                keyProvider.prefetchDevicePublicKeys(filteredActivationList);
+            }
+
             for (ActivationRecordEntity activation : filteredActivationList) {
                 // Map between database object and service objects
                 final Activation activationServiceItem = new Activation();
@@ -255,6 +280,7 @@ public class ActivationServiceBehavior {
                 activationServiceItem.setTimestampCreated(activation.getTimestampCreated());
                 activationServiceItem.setTimestampLastUsed(activation.getTimestampLastUsed());
                 activationServiceItem.setTimestampLastChange(activation.getTimestampLastChange());
+                activationServiceItem.setTimestampBlockExpire(activation.getTimestampBlockExpire());
                 activationServiceItem.setUserId(activation.getUserId());
                 activationServiceItem.setApplicationId(activation.getApplication().getId());
                 // Unknown version is converted to 0 in service
@@ -262,6 +288,9 @@ public class ActivationServiceBehavior {
                 activationServiceItem.setFailedAttempts(activation.getFailedAttempts());
                 activationServiceItem.setMaxFailedAttempts(activation.getMaxFailedAttempts());
                 activationServiceItem.setDevicePublicKeyBase64(activation.getDevicePublicKeyBase64());
+                if (request.isIncludeDevicePublicKeys()) {
+                    activationServiceItem.getDevicePublicKeys().putAll(devicePublicKeysConverter.toDevicePublicKeys(activation));
+                }
                 activationServiceItem.setAdditionalData(activation.getAdditionalData());
                 activationServiceItem.setParentActivationId(activation.getParentActivation() != null ? activation.getParentActivation().getActivationId() : null);
                 activationServiceItem.setTransferType(convert(activation.getTransferType()));
@@ -710,7 +739,10 @@ public class ActivationServiceBehavior {
                 // Update and store new activation
                 activation.setActivationStatus(ActivationStatus.ACTIVE);
                 activation.setBlockedReason(null);
+                // Clear the temporary block expiration
+                activation.setTimestampBlockExpire(null);
                 activation.setFailedAttempts(0L);
+                activation.setTemporaryBlockCount(0L);
                 activationHistoryServiceBehavior.saveActivationAndLogChange(activation, externalUserId);
                 callbackUrlBehavior.notifyCallbackListenersOnActivationChange(activation);
             } else if (activation.getActivationStatus() != ActivationStatus.ACTIVE) {
@@ -735,16 +767,46 @@ public class ActivationServiceBehavior {
         }
     }
 
+    /**
+     * Find activations by application ID and external ID. In case any matching activation is pending and expired, it is marked as removed.
+     *
+     * @param applicationId Application ID
+     * @param externalId    External ID
+     * @return List of matching activations
+     * @throws GenericServiceException In case marking of expired activations as removed fails
+     */
     public List<Activation> findByExternalId(String applicationId, String externalId) throws GenericServiceException {
         final Date timestamp = new Date();
         final List<ActivationRecordEntity> activationsList = activationQueryService.findByExternalId(applicationId, externalId);
 
+        return updateActivationStatusAndConvert(timestamp, activationsList);
+    }
+
+    /**
+     * Find activations by user ID and external ID. In case any matching activation is pending and expired, it is marked as removed.
+     *
+     * @param userId     User ID
+     * @param externalId External ID
+     * @return List of matching activations
+     * @throws GenericServiceException In case marking of expired activations as removed fails
+     */
+    public List<Activation> findByUserIdAndExternalId(final String userId, final String externalId) throws GenericServiceException {
+        final Date timestamp = new Date();
+        final List<ActivationRecordEntity> activationsList = activationQueryService.findByUserIdAndExternalId(userId, externalId);
+
+        return updateActivationStatusAndConvert(timestamp, activationsList);
+    }
+
+    private List<Activation> updateActivationStatusAndConvert(final Date timestamp, final List<ActivationRecordEntity> activationsList) throws GenericServiceException {
         final List<Activation> result = new ArrayList<>();
 
         if (activationsList != null) {
-            for (ActivationRecordEntity activation : activationsList) {
+            for (final ActivationRecordEntity activation : activationsList) {
 
                 activationRemoveServiceBehavior.deactivatePendingActivation(timestamp, activation, false);
+
+                // Expire temporary block before reading status
+                activationBlockService.expireTemporaryBlockIfRequired(activation, timestamp);
 
                 // Map between database object and service objects
                 final Activation activationServiceItem = new Activation();
@@ -761,6 +823,7 @@ public class ActivationServiceBehavior {
                 activationServiceItem.setTimestampCreated(activation.getTimestampCreated());
                 activationServiceItem.setTimestampLastUsed(activation.getTimestampLastUsed());
                 activationServiceItem.setTimestampLastChange(activation.getTimestampLastChange());
+                activationServiceItem.setTimestampBlockExpire(activation.getTimestampBlockExpire());
                 activationServiceItem.setUserId(activation.getUserId());
                 activationServiceItem.setApplicationId(activation.getApplication().getId());
                 // Unknown version is converted to 0 in service
@@ -789,6 +852,20 @@ public class ActivationServiceBehavior {
                     logger.error("Activation expiration failed, activation ID: {}", activation.getActivationId());
                 }
             });
+        }
+    }
+
+    /**
+     * Remove the temporary block on all activations whose block period has already expired. Activations are
+     * automatically returned to {@link ActivationStatus#ACTIVE} state, consecutive blocks lead to longer block periods,
+     * and registered callback listeners are notified for each affected activation. Intended to be invoked from a scheduled task.
+     */
+    @Transactional
+    public void expireTemporaryActivationBlocks() {
+        final Date currentTimestamp = new Date();
+        logger.debug("Running scheduled task for expiration of temporary activation blocks");
+        try (final Stream<ActivationRecordEntity> expiredBlocks = activationQueryService.findActivationsWithExpiredTemporaryBlock()) {
+            expiredBlocks.forEach(activation -> activationBlockService.expireTemporaryBlockIfRequired(activation, currentTimestamp));
         }
     }
 

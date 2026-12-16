@@ -21,10 +21,10 @@ package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceConfiguration;
 import com.wultra.security.powerauth.app.server.database.model.AdditionalInformation;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
-import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
 import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationHistoryServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationBlockService;
 import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
@@ -72,6 +72,7 @@ public class AuthenticationSharedServiceBehavior {
     private final PowerAuthServiceConfiguration powerAuthServiceConfiguration;
     private final ActivationContextValidator activationValidator;
     private final ActivationRepository activationRepository;
+    private final ActivationBlockService activationBlockService;
 
     private final AuthenticationKeyFactory authenticationKeyFactory = new AuthenticationKeyFactory();
     private final CryptographyServiceFactory cryptographyServiceFactory;
@@ -111,8 +112,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param activation Activation used for authentication verification.
      * @param authenticationRequest Online authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidApplicationVersion(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInvalidApplicationVersion(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleInvalidApplicationVersionImpl(activation, authenticationRequest.getAuthenticationData(), authenticationRequest.getAuthenticationCodeType(), currentTimestamp);
     }
 
@@ -122,8 +124,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param onlineAuthenticationRequest Online authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleValidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OnlineAuthenticationRequest onlineAuthenticationRequest, Date currentTimestamp) {
+    public void handleValidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OnlineAuthenticationRequest onlineAuthenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleValidAuthenticationImpl(activation, verificationResponse, onlineAuthenticationRequest.getAuthenticationData(), currentTimestamp);
     }
 
@@ -133,8 +136,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param offlineAuthenticationRequest Offline authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleValidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OfflineAuthenticationRequest offlineAuthenticationRequest, Date currentTimestamp) {
+    public void handleValidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OfflineAuthenticationRequest offlineAuthenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleValidAuthenticationImpl(activation, verificationResponse, offlineAuthenticationRequest.getAuthenticationData(), currentTimestamp);
     }
 
@@ -144,8 +148,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param authenticationRequest Online authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInvalidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleInvalidAuthenticationImpl(activation, verificationResponse, authenticationRequest.getAuthenticationData(), authenticationRequest.getAuthenticationCodeType(), currentTimestamp, false);
     }
 
@@ -155,8 +160,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param authenticationRequest Offline authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInvalidAuthentication(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         final AuthenticationCodeType authenticationCodeTypeType = authenticationRequest.getAuthenticationCodeTypes().iterator().next();
         final boolean biometryAllowedInOfflineMode = authenticationRequest.getAuthenticationCodeTypes().size() > 1 && authenticationRequest.getAuthenticationCodeTypes().contains(AuthenticationCodeType.POSSESSION_BIOMETRY);
         handleInvalidAuthenticationImpl(activation, verificationResponse, authenticationRequest.getAuthenticationData(), authenticationCodeTypeType, currentTimestamp, biometryAllowedInOfflineMode);
@@ -167,8 +173,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param activation Activation used for authentication verification.
      * @param authenticationRequest Online authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationAuthentication(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInactiveActivationAuthentication(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleInactiveActivationAuthenticationImpl(activation, authenticationRequest.getAuthenticationData(), authenticationRequest.getAuthenticationCodeType(), currentTimestamp);
     }
 
@@ -177,8 +184,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param activation Activation used for authentication verification.
      * @param authenticationRequest Online authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationWithMismatchAuthentication(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInactiveActivationWithMismatchAuthentication(ActivationRecordEntity activation, OnlineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         handleInactiveActivationWithMismatchAuthenticationImpl(activation, authenticationRequest.getAuthenticationData(), authenticationRequest.getAuthenticationCodeType(), currentTimestamp);
     }
 
@@ -187,8 +195,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param activation Activation used for authentication verification.
      * @param authenticationRequest Offline authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationAuthentication(ActivationRecordEntity activation, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInactiveActivationAuthentication(ActivationRecordEntity activation, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         final AuthenticationCodeType authenticationCodeType = authenticationRequest.getAuthenticationCodeTypes().iterator().next();
         handleInactiveActivationAuthenticationImpl(activation, authenticationRequest.getAuthenticationData(), authenticationCodeType, currentTimestamp);
     }
@@ -198,8 +207,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param activation Activation used for authentication verification.
      * @param authenticationRequest Offline authentication verification request.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationWithMismatchAuthentication(ActivationRecordEntity activation, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) {
+    public void handleInactiveActivationWithMismatchAuthentication(ActivationRecordEntity activation, OfflineAuthenticationRequest authenticationRequest, Date currentTimestamp) throws GenericServiceException {
         final AuthenticationCodeType authenticationType = authenticationRequest.getAuthenticationCodeTypes().iterator().next();
         handleInactiveActivationWithMismatchAuthenticationImpl(activation, authenticationRequest.getAuthenticationData(), authenticationType, currentTimestamp);
     }
@@ -328,8 +338,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param authenticationData Data related to the authentication.
      * @param authenticationCodeType Authentication code type used for authentication verification.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInvalidApplicationVersionImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) {
+    private void handleInvalidApplicationVersionImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // By default do not notify listeners
@@ -343,8 +354,8 @@ public class AuthenticationSharedServiceBehavior {
             activation.setFailedAttempts(activation.getFailedAttempts() + 1);
             final long remainingAttempts = (activation.getMaxFailedAttempts() - activation.getFailedAttempts());
             if (remainingAttempts <= 0) {
-                activation.setActivationStatus(ActivationStatus.BLOCKED);
-                activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+                activationBlockService.blockActivation(activation, currentTimestamp);
+                logger.info("action: handleInvalidApplicationVersion, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
                 // Save the activation and log change
                 activationHistoryServiceBehavior.saveActivationAndLogChange(activation);
                 final KeyValue entry = new KeyValue();
@@ -378,8 +389,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param authenticationData Data related to the authentication.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleValidAuthenticationImpl(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, AuthenticationData authenticationData, Date currentTimestamp) {
+    private void handleValidAuthenticationImpl(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, AuthenticationData authenticationData, Date currentTimestamp) throws GenericServiceException {
         // Keep unchanged values of ctrDataBase64 and counter before calculating next ones.
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
@@ -393,6 +405,9 @@ public class AuthenticationSharedServiceBehavior {
         if (notPossessionFactorAuthentication(verificationResponse.getUsedAuthenticationCodeType())) {
             activation.setFailedAttempts(0L);
         }
+
+        // Reset temporary block counter and expire timestamp on successful authentication, if required
+        activationBlockService.resetTemporaryBlockState(activation);
 
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
@@ -410,9 +425,10 @@ public class AuthenticationSharedServiceBehavior {
      * @param verificationResponse Authentication verification response.
      * @param authenticationData Data related to the authentication.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
     private void handleInvalidAuthenticationImpl(ActivationRecordEntity activation, AuthenticationResponse verificationResponse, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType,
-                                                 Date currentTimestamp, boolean biometryAllowedInOfflineMode) {
+                                                 Date currentTimestamp, boolean biometryAllowedInOfflineMode) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // By default do not notify listeners
@@ -439,8 +455,8 @@ public class AuthenticationSharedServiceBehavior {
 
         long remainingAttempts = (activation.getMaxFailedAttempts() - activation.getFailedAttempts());
         if (remainingAttempts <= 0) {
-            activation.setActivationStatus(ActivationStatus.BLOCKED);
-            activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+            activationBlockService.blockActivation(activation, currentTimestamp);
+            logger.info("action: handleInvalidAuthentication, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
             // Save the activation and log change
             activationHistoryServiceBehavior.saveActivationAndLogChange(activation);
             final KeyValue entry = new KeyValue();
@@ -470,8 +486,9 @@ public class AuthenticationSharedServiceBehavior {
      * @param authenticationData Data related to the authentication.
      * @param authenticationCodeType Used authentication code type.
      * @param currentTimestamp Authentication verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInactiveActivationAuthenticationImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) {
+    private void handleInactiveActivationAuthenticationImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) throws GenericServiceException {
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
 
@@ -490,16 +507,17 @@ public class AuthenticationSharedServiceBehavior {
      * @param authenticationData Data related to the authentication code.
      * @param authenticationCodeType Used authentication code type.
      * @param currentTimestamp Authentication code verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInactiveActivationWithMismatchAuthenticationImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) {
+    private void handleInactiveActivationWithMismatchAuthenticationImpl(ActivationRecordEntity activation, AuthenticationData authenticationData, AuthenticationCodeType authenticationCodeType, Date currentTimestamp) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
 
         // Enforce the blocked status on activation
-        activation.setActivationStatus(ActivationStatus.BLOCKED);
-        activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+        activationBlockService.blockActivation(activation, currentTimestamp);
+        logger.info("action: handleInactiveActivationWithMismatchAuthentication, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
 
         // Save the activation and log change
         activationHistoryServiceBehavior.saveActivationAndLogChange(activation);
@@ -543,10 +561,8 @@ public class AuthenticationSharedServiceBehavior {
      * @param codeType Authentication code type.
      * @return Knowledge component present.
      */
-    private boolean hasKnowledgeComponent(AuthenticationCodeType codeType) {
-        return codeType == AuthenticationCodeType.KNOWLEDGE ||
-                codeType == AuthenticationCodeType.POSSESSION_KNOWLEDGE ||
-                codeType == AuthenticationCodeType.POSSESSION_KNOWLEDGE_BIOMETRY;
+    private static boolean hasKnowledgeComponent(AuthenticationCodeType codeType) {
+        return codeType == AuthenticationCodeType.POSSESSION_KNOWLEDGE;
     }
 
     /**
@@ -554,10 +570,8 @@ public class AuthenticationSharedServiceBehavior {
      * @param codeType Authentication code type.
      * @return Biometry component present.
      */
-    private boolean hasBiometryComponent(AuthenticationCodeType codeType) {
-        return codeType == AuthenticationCodeType.BIOMETRY ||
-                codeType == AuthenticationCodeType.POSSESSION_BIOMETRY ||
-                codeType == AuthenticationCodeType.POSSESSION_KNOWLEDGE_BIOMETRY;
+    private static boolean hasBiometryComponent(AuthenticationCodeType codeType) {
+        return codeType == AuthenticationCodeType.POSSESSION_BIOMETRY;
     }
 
     /**

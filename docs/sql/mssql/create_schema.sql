@@ -2,8 +2,8 @@
 -- Update Database Script
 -- *********************************************************************
 -- Change Log: ./docs/db/changelog/changesets/powerauth-java-server/db.changelog-module.xml
--- Ran at: 11/14/25, 11:24 AM
--- Against: null@offline:mssql?outputLiquibaseSql=none
+-- Ran at: 7/8/26, 11:28 PM
+-- Against: null@offline:mssql
 -- Liquibase version: 4.33.0
 -- *********************************************************************
 
@@ -114,7 +114,7 @@ GO
 
 -- Changeset powerauth-java-server/1.4.x/20230322-init-db.xml::12::Lubos Racansky
 -- Create a new table pa_activation
-CREATE TABLE pa_activation (activation_id varchar(37) NOT NULL, application_id int NOT NULL, user_id varchar(255) NOT NULL, activation_name varchar(255), activation_code varchar(255), activation_status int NOT NULL, activation_otp varchar(255), activation_otp_validation int CONSTRAINT DF_pa_activation_activation_otp_validation DEFAULT 0 NOT NULL, blocked_reason varchar(255), counter int NOT NULL, ctr_data varchar(255), device_public_key_base64 varchar(255), extras varchar(255), platform varchar(255), device_info varchar(255), flags varchar(255), failed_attempts int NOT NULL, max_failed_attempts int CONSTRAINT DF_pa_activation_max_failed_attempts DEFAULT 5 NOT NULL, server_private_key_base64 varchar(255) NOT NULL, server_private_key_encryption int CONSTRAINT DF_pa_activation_server_private_key_encryption DEFAULT 0 NOT NULL, server_public_key_base64 varchar(255) NOT NULL, timestamp_activation_expire datetime2(6) NOT NULL, timestamp_created datetime2(6) NOT NULL, timestamp_last_used datetime2(6) NOT NULL, timestamp_last_change datetime2(6), master_keypair_id int, version int CONSTRAINT DF_pa_activation_version DEFAULT 2, CONSTRAINT PK_PA_ACTIVATION PRIMARY KEY (activation_id), CONSTRAINT activation_keypair_fk FOREIGN KEY (master_keypair_id) REFERENCES pa_master_keypair(id), CONSTRAINT activation_application_fk FOREIGN KEY (application_id) REFERENCES pa_application(id));
+CREATE TABLE pa_activation (activation_id varchar(37) NOT NULL, application_id int NOT NULL, user_id varchar(255) NOT NULL, activation_name varchar(255), activation_code varchar(255), activation_status int NOT NULL, activation_otp varchar(255), activation_otp_validation int CONSTRAINT DF_pa_activation_activation_otp_validation DEFAULT 0 NOT NULL, blocked_reason varchar(255), counter int NOT NULL, ctr_data varchar(255), device_public_key_base64 varchar(255), extras varchar(255), platform varchar(255), device_info varchar(255), flags varchar(255), failed_attempts int NOT NULL, max_failed_attempts int CONSTRAINT DF_pa_activation_max_failed_attempts DEFAULT 5 NOT NULL, server_private_key_base64 varchar(255) NOT NULL, server_private_key_encryption int CONSTRAINT DF_pa_activation_server_private_key_encryption DEFAULT 0 NOT NULL, server_public_key_base64 varchar(255) NOT NULL, timestamp_activation_expire datetime2(6) NOT NULL, timestamp_created datetime2(6) NOT NULL, timestamp_last_used datetime2(6) NOT NULL, timestamp_last_change datetime2(6), master_keypair_id int, version int CONSTRAINT DF_pa_activation_version DEFAULT 2, CONSTRAINT PK_PA_ACTIVATION PRIMARY KEY (activation_id), CONSTRAINT activation_application_fk FOREIGN KEY (application_id) REFERENCES pa_application(id), CONSTRAINT activation_keypair_fk FOREIGN KEY (master_keypair_id) REFERENCES pa_master_keypair(id));
 GO
 
 -- Changeset powerauth-java-server/1.4.x/20230322-init-db.xml::13::Lubos Racansky
@@ -537,18 +537,6 @@ GO
 
 -- Changeset powerauth-java-server/2.0.x/20250314-crypto4-pqc.xml::2::Roman Strobl
 -- Add new columns for crypto4 keys to pa_activation table
-ALTER TABLE pa_activation ADD device_public_keys varchar(MAX);
-GO
-
-ALTER TABLE pa_activation ADD server_private_keys varchar(MAX);
-GO
-
-ALTER TABLE pa_activation ADD server_private_keys_encryption int CONSTRAINT DF_pa_activation_server_private_keys_encryption DEFAULT 0 NOT NULL;
-GO
-
-ALTER TABLE pa_activation ADD server_public_keys varchar(MAX);
-GO
-
 ALTER TABLE pa_activation ADD shared_secret varchar(255);
 GO
 
@@ -604,12 +592,12 @@ GO
 ALTER TABLE pa_activation ADD confirmation_pending bit CONSTRAINT DF_pa_activation_confirmation_pending DEFAULT 0;
 GO
 
--- Changeset powerauth-java-server/2.0.x/20250925-crypto4-activation-confirmation.xml::1::Roman Strobl
+-- Changeset powerauth-java-server/2.0.x/20250925-crypto4-upgrade.xml::1::Roman Strobl
 -- Add column upgrade_confirmation_pending to pa_activation table
 ALTER TABLE pa_activation ADD upgrade_confirmation_pending bit CONSTRAINT DF_pa_activation_upgrade_confirmation_pending DEFAULT 0;
 GO
 
--- Changeset powerauth-java-server/2.0.x/20250925-crypto4-activation-confirmation.xml::2::Roman Strobl
+-- Changeset powerauth-java-server/2.0.x/20250925-crypto4-upgrade.xml::2::Roman Strobl
 -- Add column ctr_data_v4 to pa_activation table
 ALTER TABLE pa_activation ADD ctr_data_v4 varchar(255);
 GO
@@ -634,3 +622,171 @@ GO
 
 ALTER TABLE pa_master_keypair ALTER COLUMN master_key_public_base64 varchar(255) NULL;
 GO
+
+-- Changeset powerauth-java-server/2.0.x/20251231-allow-null-legacy-server-keypair.xml::1::Jan Pesek
+-- Change the server_private_key_base64 column to nullable in the pa_activation table
+ALTER TABLE pa_activation ALTER COLUMN server_private_key_base64 varchar(255) NULL;
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251231-allow-null-legacy-server-keypair.xml::2::Jan Pesek
+-- Change the server_public_key_base64 column to nullable in the pa_activation table
+ALTER TABLE pa_activation ALTER COLUMN server_public_key_base64 varchar(255) NULL;
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::1::Jan Pesek
+-- Create a new sequence pa_device_public_key_seq
+CREATE SEQUENCE pa_device_public_key_seq START WITH 1 INCREMENT BY 1 CACHE 20;
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::2::Jan Pesek
+-- Create a new table pa_device_public_key
+CREATE TABLE pa_device_public_key (id bigint CONSTRAINT DF_pa_device_public_key_id DEFAULT NEXT VALUE FOR pa_device_public_key_seq NOT NULL, key_data varchar(MAX), CONSTRAINT PK_PA_DEVICE_PUBLIC_KEY PRIMARY KEY (id));
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::3::Jan Pesek
+-- Create a new sequence pa_server_public_key_seq
+CREATE SEQUENCE pa_server_public_key_seq START WITH 1 INCREMENT BY 1 CACHE 20;
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::4::Jan Pesek
+-- Create a new table pa_server_public_key
+CREATE TABLE pa_server_public_key (id bigint CONSTRAINT DF_pa_server_public_key_id DEFAULT NEXT VALUE FOR pa_server_public_key_seq NOT NULL, key_data varchar(MAX), CONSTRAINT PK_PA_SERVER_PUBLIC_KEY PRIMARY KEY (id));
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::5::Jan Pesek
+-- Create a new sequence pa_server_private_key_seq
+CREATE SEQUENCE pa_server_private_key_seq START WITH 1 INCREMENT BY 1 CACHE 20;
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::6::Jan Pesek
+-- Create a new table pa_server_private_key
+CREATE TABLE pa_server_private_key (id bigint CONSTRAINT DF_pa_server_private_key_id DEFAULT NEXT VALUE FOR pa_server_private_key_seq NOT NULL, key_data varchar(MAX), key_data_encryption int CONSTRAINT DF_pa_server_private_key_key_data_encryption DEFAULT 0 NOT NULL, CONSTRAINT PK_PA_SERVER_PRIVATE_KEY PRIMARY KEY (id));
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251222-crypto4-keys-tables.xml::7::Jan Pesek
+-- Add new crypto4 key referencing columns to pa_activation table
+ALTER TABLE pa_activation ADD device_public_key_id bigint;
+GO
+
+ALTER TABLE pa_activation ADD CONSTRAINT pa_device_public_key_id_fk FOREIGN KEY (device_public_key_id) REFERENCES pa_device_public_key (id);
+GO
+
+ALTER TABLE pa_activation ADD server_private_key_id bigint;
+GO
+
+ALTER TABLE pa_activation ADD CONSTRAINT pa_server_private_key_id_fk FOREIGN KEY (server_private_key_id) REFERENCES pa_server_private_key (id);
+GO
+
+ALTER TABLE pa_activation ADD server_public_key_id bigint;
+GO
+
+ALTER TABLE pa_activation ADD CONSTRAINT pa_server_public_key_id_fk FOREIGN KEY (server_public_key_id) REFERENCES pa_server_public_key (id);
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20260107-crypto4-store-fingerprint.xml::1::Jan Pesek
+-- Add column activation_fingerprint to pa_activation table
+ALTER TABLE pa_activation ADD activation_fingerprint varchar(255);
+GO
+
+-- Changeset powerauth-java-server/2.0.x/20251215-add-tag-2.0.0.xml::1::Lubos Racansky
+-- Changeset powerauth-java-server/2.1.x/20260316-activation-code-fix-nulls.xml::1::Vit Kotacka
+-- Retrofit NULL activation_code values with unique LEGACY- prefixed placeholders
+--             before adding the NOT NULL constraint. Skipped automatically (MARK_RAN) if no
+--             NULL values are present, which is the expected case for all non-legacy databases.
+--             Rollback is not supported — original NULL values cannot be restored.
+UPDATE pa_activation
+            SET activation_code = 'LEGACY-' + LOWER(CONVERT(varchar(36), NEWID()))
+            WHERE activation_code IS NULL;
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260316-activation-code-unique.xml::0::Vit Kotacka
+-- MSSQL only: drop non-unique index pa_activation_code before ALTER COLUMN. MSSQL blocks ALTER COLUMN when a dependent index exists (error 5074); PostgreSQL and Oracle do not have this restriction.
+DROP INDEX pa_activation_code ON pa_activation;
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260316-activation-code-unique.xml::1::Vit Kotacka
+-- Add NOT NULL constraint on pa_activation(activation_code) to align the DB schema with the JPA entity definition. Applied before the unique constraint to fail fast if NULL values exist, avoiding an expensive index build on dirty data.
+ALTER TABLE pa_activation ALTER COLUMN activation_code varchar(255) NOT NULL;
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260316-activation-code-unique.xml::2::Vit Kotacka
+-- Add unique constraint on (activation_code, application_id) to enforce activation code uniqueness at DB level, replacing the application-level SELECT COUNT uniqueness check. activation_code is NOT NULL (see changeset id=1), so multiple NULLs bypassing the unique constraint is not a concern.
+ALTER TABLE pa_activation ADD CONSTRAINT pa_activation_code_application_uk UNIQUE (activation_code, application_id);
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260316-activation-code-unique.xml::3::Vit Kotacka
+-- Safety-net drop of non-unique index pa_activation_code. Normally already dropped by id=0; this changeset is a no-op (MARK_RAN) on fresh installs but ensures correctness on environments that ran id=1..3 before id=0 was introduced.
+DROP INDEX pa_activation_code ON pa_activation;
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260327-audit-subject-id.xml::1::Pavel Sindelar
+-- Add subject_id column to audit_log table
+ALTER TABLE audit_log ADD subject_id varchar(256);
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260327-audit-subject-id.xml::2::Pavel Sindelar
+-- Create a new index on audit_log(subject_id)
+CREATE NONCLUSTERED INDEX audit_log_subject_id_idx ON audit_log(subject_id);
+GO
+
+-- Changeset powerauth-java-server/2.1.x/20260416-add-tag-2.1.0.xml::1::Pavel Sindelar
+-- Changeset powerauth-java-server/2.2.x/20260428-asymmetric-signature-audit.xml::1::Roman Strobl
+-- Add signature_algorithm column to pa_signature_audit table to store the signature algorithm
+ALTER TABLE pa_signature_audit ADD signature_algorithm varchar(32);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260428-asymmetric-signature-audit.xml::2::Roman Strobl
+-- Add signature_format column to pa_signature_audit table to store the asymmetric signature format (DER/JOSE)
+ALTER TABLE pa_signature_audit ADD signature_format varchar(32);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260428-asymmetric-signature-audit.xml::3::Roman Strobl
+-- Add signature_asymmetric CLOB column to pa_signature_audit table to store asymmetric signatures (ECDSA, ML-DSA)
+ALTER TABLE pa_signature_audit ADD signature_asymmetric varchar(MAX);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260428-asymmetric-signature-audit.xml::4::Roman Strobl
+-- Make signature column nullable in pa_signature_audit table because asymmetric audit records store their value in signature_asymmetric and leave signature null
+ALTER TABLE pa_signature_audit ALTER COLUMN signature varchar(255) NULL;
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260527-activation-temporary-block.xml::1::Roman Strobl
+-- Add timestamp_block_expire column to pa_activation table to support automatic temporary unblocking of activations
+ALTER TABLE pa_activation ADD timestamp_block_expire datetime2(6);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260527-activation-temporary-block.xml::2::Roman Strobl
+-- Add temporary_block_count column to pa_activation table to extend the block period for consecutive blocks
+ALTER TABLE pa_activation ADD temporary_block_count bigint CONSTRAINT DF_pa_activation_temporary_block_count DEFAULT 0 NOT NULL;
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260527-activation-temporary-block.xml::3::Roman Strobl
+-- Create a partial index on pa_activation(timestamp_block_expire) to support the scheduled expiration of temporary activation blocks (on Oracle a plain single-column index achieves the same effect, since all-null keys are not indexed)
+CREATE NONCLUSTERED INDEX pa_activation_block_expire_idx ON pa_activation(timestamp_block_expire) WHERE timestamp_block_expire IS NOT NULL;
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260602-config-store.xml::1::Roman Strobl
+-- Create a new table pa_config_store
+CREATE TABLE pa_config_store (id bigint NOT NULL, application_id int NOT NULL, activation_id varchar(37), config_scope varchar(32) NOT NULL, config_data varchar(MAX), encryption_mode varchar(255) CONSTRAINT DF_pa_config_store_encryption_mode DEFAULT 'NO_ENCRYPTION' NOT NULL, timestamp_created datetime2 NOT NULL, timestamp_last_updated datetime2, CONSTRAINT PK_PA_CONFIG_STORE PRIMARY KEY (id), CONSTRAINT pa_config_store_activation_id_fk FOREIGN KEY (activation_id) REFERENCES pa_activation(activation_id), CONSTRAINT pa_config_store_application_id_fk FOREIGN KEY (application_id) REFERENCES pa_application(id));
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260602-config-store.xml::2::Roman Strobl
+-- Create a new sequence pa_config_store_seq
+CREATE SEQUENCE pa_config_store_seq START WITH 1 INCREMENT BY 50 CACHE 20;
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260602-config-store.xml::3::Roman Strobl
+-- Create a new index on pa_config_store(application_id)
+CREATE NONCLUSTERED INDEX pa_config_store_application_id_idx ON pa_config_store(application_id);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260602-config-store.xml::4::Roman Strobl
+-- Create a new index on pa_config_store(activation_id)
+CREATE NONCLUSTERED INDEX pa_config_store_activation_id_idx ON pa_config_store(activation_id);
+GO
+
+-- Changeset powerauth-java-server/2.2.x/20260602-config-store.xml::5::Roman Strobl
+-- Create a unique index on pa_config_store(application_id, activation_id, config_scope).
+CREATE UNIQUE NONCLUSTERED INDEX pa_config_store_application_id_activation_id_config_scope_idx ON pa_config_store(application_id, activation_id, config_scope);
+GO
+

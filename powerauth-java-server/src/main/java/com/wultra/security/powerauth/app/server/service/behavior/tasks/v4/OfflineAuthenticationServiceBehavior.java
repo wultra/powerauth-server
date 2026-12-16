@@ -18,6 +18,7 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationBlockService;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceConfiguration;
 import com.wultra.security.powerauth.app.server.converter.ActivationStatusConverter;
 import com.wultra.security.powerauth.app.server.database.model.KeyType;
@@ -43,6 +44,7 @@ import com.wultra.security.powerauth.client.model.response.v4.CreateNonPersonali
 import com.wultra.security.powerauth.client.model.response.v4.CreatePersonalizedOfflineAuthPayloadResponse;
 import com.wultra.security.powerauth.client.model.response.v4.VerifyOfflineAuthenticationResponse;
 import com.wultra.security.powerauth.crypto.lib.config.DecimalAuthenticationCodeConfiguration;
+import com.wultra.security.powerauth.crypto.lib.enums.ProtocolVersion;
 import com.wultra.security.powerauth.crypto.lib.generator.KeyGenerator;
 import com.wultra.security.powerauth.crypto.lib.model.exception.CryptoProviderException;
 import com.wultra.security.powerauth.crypto.lib.model.exception.GenericCryptoException;
@@ -88,6 +90,7 @@ public class OfflineAuthenticationServiceBehavior {
     private final MasterKeyPairRepository masterKeyPairRepository;
     private final ApplicationRepository applicationRepository;
     private final SharedSecretService sharedSecretService;
+    private final ActivationBlockService activationBlockService;
 
     // Prepare converters
     private final ActivationStatusConverter activationStatusConverter = new ActivationStatusConverter();
@@ -160,10 +163,15 @@ public class OfflineAuthenticationServiceBehavior {
                 return localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_NOT_FOUND);
             });
 
-            final OfflineAuthenticationParameter offlineAuthenticationParameter = convert(request);
-
             activationValidator.validatePowerAuthProtocol(activation.getProtocol(), localizationProvider);
 
+            final ActivationStatus activationStatus = activation.getActivationStatus();
+            if (activationStatus != ActivationStatus.ACTIVE) {
+                logger.warn("Activation is in incorrect status, activation ID: {}, status: {}", activationId, activationStatus);
+                throw localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_INCORRECT_STATE);
+            }
+
+            final OfflineAuthenticationParameter offlineAuthenticationParameter = convert(request);
             final String nonce = fetchNonce(offlineAuthenticationParameter);
 
             // Compute KMAC-256 of '{DATA}\n{NONCE}\n{KEY_MAC_PERSONALIZED_DATA}
@@ -306,6 +314,9 @@ public class OfflineAuthenticationServiceBehavior {
 
         final ActivationRecordEntity activation = activationOptional.get();
 
+        // Expire temporary block before any further evaluation - effect of unblocking is immediate when the activation is used
+        activationBlockService.expireTemporaryBlockIfRequired(activation, currentTimestamp);
+
         // If case of proximity check enabled, there are more authentication requests to validate
         final List<OfflineAuthenticationRequest> offlineAuthenticationRequests = createOfflineAuthenticationRequests(request);
 
@@ -397,7 +408,7 @@ public class OfflineAuthenticationServiceBehavior {
         if (request.getExpectedComponentLength() != null) {
             powerAuthConfiguration.setLength(request.getExpectedComponentLength());
         }
-        final AuthenticationData authenticationData = new AuthenticationData(data, request.getAuthenticationCode(), powerAuthConfiguration, null, request.getAdditionalInfo());
+        final AuthenticationData authenticationData = new AuthenticationData(data, request.getAuthenticationCode(), powerAuthConfiguration, ProtocolVersion.V40.getVersion(), request.getAdditionalInfo());
         return new OfflineAuthenticationRequest(authenticationData, request.getAuthenticationCodeTypes());
     }
 

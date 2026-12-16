@@ -18,6 +18,7 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v3;
 
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationBlockService;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceConfiguration;
 import com.wultra.security.powerauth.app.server.converter.ActivationStatusConverter;
 import com.wultra.security.powerauth.app.server.database.model.KeyType;
@@ -44,6 +45,7 @@ import com.wultra.security.powerauth.client.model.response.v3.CreateNonPersonali
 import com.wultra.security.powerauth.client.model.response.v3.CreatePersonalizedOfflineSignaturePayloadResponse;
 import com.wultra.security.powerauth.client.model.response.v3.VerifyOfflineSignatureResponse;
 import com.wultra.security.powerauth.crypto.lib.config.DecimalAuthenticationCodeConfiguration;
+import com.wultra.security.powerauth.crypto.lib.enums.ProtocolVersion;
 import com.wultra.security.powerauth.crypto.lib.generator.KeyGenerator;
 import com.wultra.security.powerauth.crypto.lib.model.exception.CryptoProviderException;
 import com.wultra.security.powerauth.crypto.lib.model.exception.GenericCryptoException;
@@ -87,6 +89,7 @@ public class OfflineSignatureServiceBehavior {
     private final MasterKeyPairRepository masterKeyPairRepository;
     private final ApplicationRepository applicationRepository;
     private final ProtocolVersionValidationService protocolVersionValidationService;
+    private final ActivationBlockService activationBlockService;
 
     // Prepare converters
     private final ActivationStatusConverter activationStatusConverter = new ActivationStatusConverter();
@@ -159,10 +162,15 @@ public class OfflineSignatureServiceBehavior {
                 return localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_NOT_FOUND);
             });
 
-            final OfflineSignatureParameter offlineSignatureParameter = convert(request);
-
             activationValidator.validatePowerAuthProtocol(activation.getProtocol(), localizationProvider);
 
+            final ActivationStatus activationStatus = activation.getActivationStatus();
+            if (activationStatus != ActivationStatus.ACTIVE) {
+                logger.warn("Activation is in incorrect status, activation ID: {}, status: {}", activationId, activationStatus);
+                throw localizationProvider.buildExceptionForCode(ServiceError.ACTIVATION_INCORRECT_STATE);
+            }
+
+            final OfflineSignatureParameter offlineSignatureParameter = convert(request);
             final String nonce = fetchNonce(offlineSignatureParameter);
 
             // Compute ECDSA signature of '{DATA}\n{NONCE}\n{KEY_SERVER_PRIVATE_INDICATOR}'
@@ -300,6 +308,9 @@ public class OfflineSignatureServiceBehavior {
 
         final ActivationRecordEntity activation = activationOptional.get();
 
+        // Expire temporary block before any further evaluation - effect of unblocking is immediate when the activation is used
+        activationBlockService.expireTemporaryBlockIfRequired(activation, currentTimestamp);
+
         // If case of proximity check enabled, there are more signatures to validate
         final List<OfflineSignatureRequest> offlineSignatureRequests = createOfflineSignatureRequests(request);
 
@@ -391,7 +402,7 @@ public class OfflineSignatureServiceBehavior {
         if (request.getExpectedComponentLength() != null) {
             powerAuthConfiguration.setLength(request.getExpectedComponentLength());
         }
-        final SignatureData signatureData = new SignatureData(data, request.getSignature(), powerAuthConfiguration, null, request.getAdditionalInfo(), null);
+        final SignatureData signatureData = new SignatureData(data, request.getSignature(), powerAuthConfiguration, ProtocolVersion.V33.getVersion(), request.getAdditionalInfo(), null);
         return new OfflineSignatureRequest(signatureData, request.getSignatureTypes());
     }
 

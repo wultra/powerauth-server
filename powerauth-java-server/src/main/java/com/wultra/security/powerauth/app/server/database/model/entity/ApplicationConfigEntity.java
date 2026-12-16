@@ -45,7 +45,7 @@ public class ApplicationConfigEntity implements Serializable {
     @SequenceGenerator(name = "pa_application_config", sequenceName = "pa_app_conf_seq", allocationSize = 1)
     @GeneratedValue(strategy = GenerationType.AUTO, generator = "pa_application_config")
     @Column(name = "id")
-    private Long rid;
+    private Long id;
 
     @OneToOne
     @JoinColumn(name = "application_id", referencedColumnName = "id", nullable = false, updatable = false)
@@ -63,13 +63,19 @@ public class ApplicationConfigEntity implements Serializable {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null) return false;
-        if (!this.getClass().equals(ProxyUtils.getUserClass(o))) return false;
-        ApplicationConfigEntity that = (ApplicationConfigEntity) o;
-        return Objects.equals(application, that.application) &&
-                Objects.equals(key, that.key) &&
-                Objects.equals(values, that.values);
+        if (this == o) {
+            return true;
+        }
+        if (null == o) {
+            return false;
+        }
+        if (!ProxyUtils.getUserClass(this).equals(ProxyUtils.getUserClass(o))) {
+            return false;
+        }
+        final ApplicationConfigEntity other = (ApplicationConfigEntity) o;
+        return Objects.equals(application, other.application) &&
+                Objects.equals(key, other.key) &&
+                Objects.equals(values, other.values);
     }
 
     @Override
@@ -80,7 +86,7 @@ public class ApplicationConfigEntity implements Serializable {
     @Override
     public String toString() {
         return "ApplicationConfigEntity{" +
-                "rid=" + rid +
+                "id=" + id +
                 ", appId='" + application.getId() + '\'' +
                 ", key=" + key +
                 ", values=" + values +

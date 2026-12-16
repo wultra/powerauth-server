@@ -18,9 +18,6 @@
 
 package com.wultra.security.powerauth.app.server.service.fido2;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wultra.core.audit.base.model.AuditDetail;
 import com.wultra.core.audit.base.model.AuditLevel;
 import com.wultra.powerauth.fido2.errorhandling.Fido2AuthenticationFailedException;
@@ -35,6 +32,7 @@ import com.wultra.security.powerauth.app.server.service.behavior.tasks.Activatio
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.v3.AuditingServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
 import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
+import com.wultra.security.powerauth.app.server.service.crypto.v4.KeyPairGenerationService;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
@@ -55,6 +53,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.*;
 
@@ -78,10 +79,11 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
     private final AuditingServiceBehavior audit;
     private final ActivationQueryService activationQueryService;
     private final CryptographyServiceFactory cryptographyServiceFactory;
+    private final KeyPairGenerationService keyPairGenerationService;
 
     private final LocalizationProvider localizationProvider;
+    private final ObjectMapper objectMapper;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
     private final ActivationStatusConverter activationStatusConverter = new ActivationStatusConverter();
 
     @Override
@@ -150,6 +152,37 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<AuthenticatorDetail> findByCredentialIdAndUserId(final String credentialId, final String userId) throws Fido2AuthenticationFailedException {
+        final List<Activation> activationRecordEntities;
+
+        try {
+            activationRecordEntities = activations.findByUserIdAndExternalId(userId, credentialId);
+        } catch (final GenericServiceException e) {
+            throw new Fido2AuthenticationFailedException("Activation was removed during authentication.");
+        }
+
+        if (activationRecordEntities == null || activationRecordEntities.isEmpty()) {
+            throw new Fido2AuthenticationFailedException("No authenticator with given ID found.");
+        }
+
+        if (activationRecordEntities.size() > 1) {
+            throw new Fido2AuthenticationFailedException("Multiple authenticators with the same ID exist - ambiguous result.");
+        }
+
+        final Activation activation = activationRecordEntities.get(0);
+        final String applicationId = activation.getApplicationId();
+
+        final Optional<ApplicationEntity> application = applicationRepository.findById(applicationId);
+        if (application.isEmpty()) {
+            logger.warn("Application with given ID is not present: {}", applicationId);
+            throw new Fido2AuthenticationFailedException("Application with given ID is not present: " + applicationId);
+        }
+
+        return convert(activation, application.get());
+    }
+
+    @Override
     @Transactional
     public AuthenticatorDetail storeAuthenticator(String applicationId, String activationCode, AuthenticatorDetail authenticatorDetail) throws Fido2AuthenticationFailedException {
 
@@ -190,6 +223,9 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
 
             // Validate that the activation is in correct state for the prepare step
             validateCreatedActivation(activation, applicationEntity);
+
+            // Generate new server key pairs
+            keyPairGenerationService.generateServerKeyPairs(activation, SharedSecretAlgorithm.EC_P256);
 
             // Extract the device public key from request
             final byte[] devicePublicKeyBytes = authenticatorDetail.getPublicKeyBytes();
@@ -264,7 +300,7 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
             logger.error(ex.getMessage(), ex);
             // Rollback is not required, cryptography errors can only occur before writing to database
             throw new Fido2AuthenticationFailedException("Invalid cryptography provider");
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new Fido2AuthenticationFailedException("Unable to serialize extras");
         } catch (GenericServiceException e) {
             throw new Fido2AuthenticationFailedException("Generic service exception");
@@ -278,6 +314,7 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
     private void auditStoredAuthenticator(Activation activation) {
         final AuditDetail auditDetail = AuditDetail.builder()
                 .type(AUDIT_TYPE_FIDO2)
+                .subjectId(activation.getUserId())
                 .param("userId", activation.getUserId())
                 .param("applicationId", activation.getApplicationId())
                 .param("activationId", activation.getActivationId())
@@ -300,10 +337,9 @@ public class PowerAuthAuthenticatorProvider implements AuthenticatorProvider {
         authenticatorDetail.setCredentialId(activation.getExternalId());
         try {
             if (activation.getExtras() != null) {
-                authenticatorDetail.setExtras(objectMapper.readValue(activation.getExtras(), new TypeReference<HashMap<String, Object>>() {
-                }));
+                authenticatorDetail.setExtras(objectMapper.readValue(activation.getExtras(), new TypeReference<HashMap<String, Object>>() {}));
             }
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             logger.warn(e.getMessage(), e);
             return Optional.empty();
         }

@@ -19,11 +19,10 @@
 
 package com.wultra.security.powerauth.app.server.service.crypto.v4;
 
-import com.wultra.security.powerauth.app.server.converter.PublicKeysConverter;
 import com.wultra.security.powerauth.app.server.converter.ServerPrivateKeyConverter;
-import com.wultra.security.powerauth.app.server.converter.ServerPrivateKeysConverter;
 import com.wultra.security.powerauth.app.server.database.model.*;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
+import com.wultra.security.powerauth.app.server.service.crypto.KeyProvider;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
@@ -51,8 +50,7 @@ public class KeyPairGenerationService {
 
     private final LocalizationProvider localizationProvider;
     private final ServerPrivateKeyConverter serverPrivateKeyConverter;
-    private final PublicKeysConverter publicKeysConverter;
-    private final ServerPrivateKeysConverter serverPrivateKeysConverter;
+    private final KeyProvider keyProvider;
 
     private final com.wultra.security.powerauth.crypto.server.activation.PowerAuthServerActivation SERVER_ACTIVATION_V3 = new com.wultra.security.powerauth.crypto.server.activation.PowerAuthServerActivation();
     private final com.wultra.security.powerauth.crypto.server.v4.activation.PowerAuthServerActivation SERVER_ACTIVATION_V4 = new com.wultra.security.powerauth.crypto.server.v4.activation.PowerAuthServerActivation();
@@ -60,31 +58,46 @@ public class KeyPairGenerationService {
     private final KeyConvertor KEY_CONVERTOR = new KeyConvertor();
 
     /**
-     * Generate server key pairs for an activation.
-     * @param activation Activation entity.
+     * Generate and persist a new key pair associated with the given activation.
+     * @param activation Activation record for which the server key pair is generated.
+     * @param algorithm Algorithm for which the keys should be generated.
      */
-    public void generateServerKeyPairs(ActivationRecordEntity activation) throws GenericServiceException {
+    public void generateServerKeyPairs(ActivationRecordEntity activation, SharedSecretAlgorithm algorithm) throws GenericServiceException {
         try {
-            // V3 key pairs
-            generateAndStoreServerKeyPairEcP256(activation);
+            if (algorithm == SharedSecretAlgorithm.EC_P256) {
+                // Generate keypair for V3 algorithm only
+                generateAndStoreServerKeyPairEcP256(activation);
+                return;
+            }
 
-            // V4 key pairs
+            // Handle V4 algorithms
             final PublicKeyRegistry serverPublicKeys = new PublicKeyRegistry();
             final PrivateKeyRegistry serverPrivateKeys = new PrivateKeyRegistry();
 
-            generateServerKeyPairEcP384(serverPublicKeys, serverPrivateKeys);
-            generateServerKeyPairMlDsa65(serverPublicKeys, serverPrivateKeys);
-            generateServerKeyPairMlDsa87(serverPublicKeys, serverPrivateKeys);
+            switch (algorithm) {
+                case EC_P384 -> generateServerKeyPairEcP384(serverPublicKeys, serverPrivateKeys);
+                case EC_P384_ML_L3 -> {
+                    generateServerKeyPairEcP384(serverPublicKeys, serverPrivateKeys);
+                    generateServerKeyPairMlDsa65(serverPublicKeys, serverPrivateKeys);
+                }
+                case EC_P384_ML_L5 -> {
+                    generateServerKeyPairEcP384(serverPublicKeys, serverPrivateKeys);
+                    generateServerKeyPairMlDsa87(serverPublicKeys, serverPrivateKeys);
+                }
+                case ML_L3 -> generateServerKeyPairMlDsa65(serverPublicKeys, serverPrivateKeys);
+                case ML_L5 -> generateServerKeyPairMlDsa87(serverPublicKeys, serverPrivateKeys);
+                default -> throw new IllegalArgumentException("Unsupported shared secret algorithm: " + algorithm);
+            }
 
-            storePublicKeyRegistry(activation, serverPublicKeys);
-            storePrivateKeyRegistry(activation, serverPrivateKeys);
+            keyProvider.storeServerPublicKeys(activation, serverPublicKeys);
+            keyProvider.storeServerPrivateKeys(activation, serverPrivateKeys);
         } catch (Exception e) {
             logger.error("Could not generate keypair", e);
             throw localizationProvider.buildExceptionForCode(ServiceError.GENERIC_CRYPTOGRAPHY_ERROR);
         }
     }
 
-    private void generateAndStoreServerKeyPairEcP256(ActivationRecordEntity activation) throws CryptoProviderException, GenericServiceException {
+    private void generateAndStoreServerKeyPairEcP256(ActivationRecordEntity activation) throws CryptoProviderException, GenericServiceException, GenericCryptoException {
         final KeyPair serverKeyPair = SERVER_ACTIVATION_V3.generateServerKeyPair();
 
         final byte[] serverKeyPrivateBytes = KEY_CONVERTOR.convertPrivateKeyToBytes(serverKeyPair.getPrivate());
@@ -95,16 +108,6 @@ public class KeyPairGenerationService {
         final ServerPrivateKeyRecord serverPrivateKey = serverPrivateKeyConverter.toDBValue(serverKeyPrivateBytes, activation.getUserId(), activation.getActivationId());
         activation.setServerPrivateKeyEncryption(serverPrivateKey.encryptionAlgorithm());
         activation.setServerPrivateKeyBase64(serverPrivateKey.serverPrivateKeyBase64());
-    }
-
-    private void storePublicKeyRegistry(ActivationRecordEntity activation, PublicKeyRegistry serverPublicKeys) throws GenericServiceException {
-        activation.setServerPublicKeys(publicKeysConverter.toDBValue(serverPublicKeys));
-    }
-
-    private void storePrivateKeyRegistry(ActivationRecordEntity activation, PrivateKeyRegistry serverPrivateKeys) throws GenericServiceException {
-        final PrivateKeysRecord privateKeys = serverPrivateKeysConverter.toDBValue(serverPrivateKeys, activation.getUserId(), activation.getActivationId());
-        activation.setServerPrivateKeysEncryption(privateKeys.encryptionAlgorithm());
-        activation.setServerPrivateKeys(privateKeys.privateKeysBase64());
     }
 
     private void generateServerKeyPairEcP384(PublicKeyRegistry serverPublicKeys, PrivateKeyRegistry serverPrivateKeys) throws CryptoProviderException {

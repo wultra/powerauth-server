@@ -217,6 +217,7 @@ public class PowerAuthAssertionProvider implements AssertionProvider {
     private void auditAssertionResult(final AuthenticatorDetail authenticator, final UserActionResult result) {
         final AuditDetail auditDetail = AuditDetail.builder()
                 .type(AUDIT_TYPE_FIDO2)
+                .subjectId(authenticator.getUserId())
                 .param("userId", authenticator.getUserId())
                 .param("applicationId", authenticator.getApplicationId())
                 .param("activationId", authenticator.getActivationId())
@@ -230,8 +231,9 @@ public class PowerAuthAssertionProvider implements AssertionProvider {
      * @param activation Activation used for signature verification.
      * @param signatureData Data related to the signature.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInvalidSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, Date currentTimestamp) {
+    private void handleInvalidSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, Date currentTimestamp) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // By default do not notify listeners
@@ -244,6 +246,7 @@ public class PowerAuthAssertionProvider implements AssertionProvider {
         if (remainingAttempts <= 0) {
             activation.setActivationStatus(ActivationStatus.BLOCKED);
             activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+            logger.info("action: handleInvalidSignature, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
             // Save the activation and log change
             activationHistory.saveActivationAndLogChange(activation);
             final KeyValue entry = new KeyValue();

@@ -108,38 +108,14 @@ public interface ActivationRepository extends JpaRepository<ActivationRecordEnti
     Optional<ActivationRecordEntity> findActivationByCodeWithoutLock(String applicationId, String activationCode, Collection<ActivationStatus> states, Date currentTimestamp);
 
     /**
-     * Get count of activations identified by an activation short ID associated with given application.
-     * <p>
-     * The check for the first half of activation code is required for version 2.0 of PowerAuth crypto. In future the
-     * uniqueness check will be extended to whole activation code once version 2.0 of PowerAuth crypto is no longer
-     * supported.
-     * <p>
-     * This method will be removed when crypto version 2.0 is deprecated.
-     *
-     * @param applicationId     Application ID
-     * @param activationIdShort Activation ID short
-     * @return Count of activations matching the search criteria
-     */
-    @Query("SELECT COUNT(a) FROM ActivationRecordEntity a WHERE a.application.id = :applicationId AND a.activationCode LIKE :activationIdShort%")
-    Long getActivationCountByActivationIdShort(String applicationId, String activationIdShort);
-
-    /**
      * Get count of activations identified by an activation code associated with given application.
-     * <p>
-     * The check for the first half of activation code is required for version 2.0 of PowerAuth crypto. In future the
-     * uniqueness check will be extended to whole activation code once version 2.0 of PowerAuth crypto is no longer
-     * supported.
      *
      * @param applicationId  Application ID
      * @param activationCode Activation code
      * @return Count of activations matching the search criteria
      */
-    default Long getActivationCountByActivationCode(String applicationId, String activationCode) {
-        if (activationCode == null || activationCode.length() != 23) {
-            throw new IllegalArgumentException("Invalid activation code: " + activationCode);
-        }
-        return getActivationCountByActivationIdShort(applicationId, activationCode.substring(0, 11));
-    }
+    @Query("SELECT COUNT(a) FROM ActivationRecordEntity a WHERE a.application.id = :applicationId AND a.activationCode = :activationCode")
+    Long getActivationCountByActivationCode(String applicationId, String activationCode);
 
     /**
      * Find all activations which match the query criteria.
@@ -164,6 +140,19 @@ public interface ActivationRepository extends JpaRepository<ActivationRecordEnti
     Stream<ActivationRecordEntity> findAbandonedActivations(Collection<ActivationStatus> states, Date startingTimestamp, Date currentTimestamp);
 
     /**
+     * Fetch all activations that are temporarily blocked because of reaching the maximum number of failed
+     * authentication attempts and whose temporary block period has already expired according to the provided
+     * current timestamp and they can be unblocked.
+     *
+     * @param blockedStatus    Activation status indicating a blocked activation ({@link ActivationStatus#BLOCKED}).
+     * @param blockedReason    Blocked reason that is applicable for a temporary block ({@code MAX_FAILED_ATTEMPTS}).
+     * @param currentTimestamp Current timestamp.
+     * @return Stream of activations whose temporary block has expired.
+     */
+    @Query("SELECT a FROM ActivationRecordEntity a WHERE a.activationStatus = :blockedStatus AND a.blockedReason = :blockedReason AND a.timestampBlockExpire IS NOT NULL AND a.timestampBlockExpire <= :currentTimestamp")
+    Stream<ActivationRecordEntity> findActivationsWithExpiredTemporaryBlock(ActivationStatus blockedStatus, String blockedReason, Date currentTimestamp);
+
+    /**
      * Find all activations for given user ID
      *
      * @param applicationId Application ID.
@@ -183,5 +172,14 @@ public interface ActivationRepository extends JpaRepository<ActivationRecordEnti
      */
     @Query("SELECT COUNT(DISTINCT a.userId) FROM ActivationRecordEntity a WHERE a.application.id = :applicationId AND a.timestampLastUsed >= :fromDate AND a.timestampLastUsed <= :toDate")
     long uniqueUserCountForApplicationBetweenDates(String applicationId, Date fromDate, Date toDate);
+
+    /**
+     * Find all activations for the given user ID and external ID.
+     *
+     * @param userId     User ID.
+     * @param externalId External ID.
+     * @return List of activations for the given user ID and external ID.
+     */
+    List<ActivationRecordEntity> findByUserIdAndExternalId(String userId, String externalId);
 
 }

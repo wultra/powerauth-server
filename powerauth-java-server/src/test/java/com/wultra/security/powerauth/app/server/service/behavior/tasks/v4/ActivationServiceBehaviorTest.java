@@ -18,9 +18,10 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSObjectJSON;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.wultra.security.powerauth.app.server.database.model.KeyType;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationInitServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ApplicationServiceBehavior;
@@ -76,6 +77,7 @@ import javax.crypto.SecretKey;
 import java.security.KeyPair;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -99,13 +101,13 @@ class ActivationServiceBehaviorTest {
     private final ActivationInitServiceBehavior activationInitServiceBehavior;
 
     private final TemporaryKeyTestService temporaryKeyTestService;
+    private final ObjectMapper objectMapper;
 
     private static final KeyGenerator KEY_GENERATOR = new KeyGenerator();
     private static final KeyConvertor KEY_CONVERTOR_EC = new KeyConvertor();
     private static final PqcDsa PQC_DSA = new MlDsa();
     private static final PqcDsaKeyConvertor KEY_CONVERTOR_PQC_DSA = new MlDsaKeyConvertor();
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String VERSION = "4.0";
     private static final String USER_ID = UUID.randomUUID().toString();
 
@@ -115,13 +117,14 @@ class ActivationServiceBehaviorTest {
     private static final SharedSecret SHARED_SECRET_HYBRID_ML_L3 = SharedSecretFactory.getHybridMlL3();
 
     @Autowired
-    ActivationServiceBehaviorTest(ApplicationServiceBehavior applicationServiceBehavior, ApplicationDetailServiceBehavior applicationDetailServiceBehavior, ActivationServiceBehavior activationServiceBehavior, ActivationStatusServiceBehavior activationStatusServiceBehavior, ActivationInitServiceBehavior activationInitServiceBehavior, TemporaryKeyTestService temporaryKeyTestService) {
+    ActivationServiceBehaviorTest(ApplicationServiceBehavior applicationServiceBehavior, ApplicationDetailServiceBehavior applicationDetailServiceBehavior, ActivationServiceBehavior activationServiceBehavior, ActivationStatusServiceBehavior activationStatusServiceBehavior, ActivationInitServiceBehavior activationInitServiceBehavior, TemporaryKeyTestService temporaryKeyTestService, ObjectMapper objectMapper) {
         this.applicationServiceBehavior = applicationServiceBehavior;
         this.applicationDetailServiceBehavior = applicationDetailServiceBehavior;
         this.activationServiceBehavior = activationServiceBehavior;
         this.activationStatusServiceBehavior = activationStatusServiceBehavior;
         this.activationInitServiceBehavior = activationInitServiceBehavior;
         this.temporaryKeyTestService = temporaryKeyTestService;
+        this.objectMapper = objectMapper;
     }
 
     @Test
@@ -134,6 +137,9 @@ class ActivationServiceBehaviorTest {
         final String activationId = initActivationResponse.getActivationId();
 
         assertEquals(ActivationStatus.CREATED, getActivationStatus(activationId));
+        assertTrue(getActivationStatusResponse(activationId).getDevicePublicKeys().isEmpty());
+        assertTrue(getActivationStatusResponse(activationId, true, true).getDevicePublicKeys().isEmpty());
+        assertTrue(getActivationStatusResponse(activationId, false, true).getDevicePublicKeys().isEmpty());
 
         // Generate request for ECDHE
         final RequestCryptogram requestCryptogramActivation = generateRequestCryptogramEcdhe();
@@ -150,7 +156,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0)));
@@ -161,7 +167,7 @@ class ActivationServiceBehaviorTest {
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         requestL2.setDevicePublicKeys(devicePublicKeys);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Prepare activation
         final String activationCode = initActivationResponse.getActivationCode();
@@ -190,6 +196,11 @@ class ActivationServiceBehaviorTest {
         assertEquals(activationId, responseL2.getActivationId());
 
         assertEquals(ActivationStatus.PENDING_COMMIT, getActivationStatus(activationId));
+        final Map<String, String> expectedKeys = Map.of(KeyType.ECDSA_P384.name(), ecPublicKey);
+        assertEquals(expectedKeys, getActivationStatusResponse(activationId, true, true).getDevicePublicKeys());
+        assertEquals(expectedKeys, getActivationStatusResponse(activationId, false, true).getDevicePublicKeys());
+        assertTrue(getActivationStatusResponse(activationId).getDevicePublicKeys().isEmpty());
+        assertTrue(getActivationStatusResponse(activationId, false, false).getDevicePublicKeys().isEmpty());
     }
 
     @Test
@@ -202,6 +213,8 @@ class ActivationServiceBehaviorTest {
         final String activationId = initActivationResponse.getActivationId();
 
         assertEquals(ActivationStatus.CREATED, getActivationStatus(activationId));
+        assertTrue(getActivationStatusResponse(activationId).getDevicePublicKeys().isEmpty());
+        assertTrue(getActivationStatusResponse(activationId, true, true).getDevicePublicKeys().isEmpty());
 
         // Generate request for ECDHE + MLKEM
         final RequestCryptogram requestCryptogramActivation = generateRequestCryptogramHybrid();
@@ -220,7 +233,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0), serverResponse.getEncapsulatedKeys().get(1)));
@@ -231,7 +244,7 @@ class ActivationServiceBehaviorTest {
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         requestL2.setDevicePublicKeys(devicePublicKeys);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Prepare activation
         final String activationCode = initActivationResponse.getActivationCode();
@@ -260,6 +273,11 @@ class ActivationServiceBehaviorTest {
         assertEquals(activationId, responseL2.getActivationId());
 
         assertEquals(ActivationStatus.PENDING_COMMIT, getActivationStatus(activationId));
+        final Map<String, String> expectedKeys = Map.of(KeyType.ECDSA_P384.name(), ecPublicKey, KeyType.MLDSA_87.name(), mlDsaPublicKey);
+        assertEquals(expectedKeys, getActivationStatusResponse(activationId, true, true).getDevicePublicKeys());
+        assertEquals(expectedKeys, getActivationStatusResponse(activationId, false, true).getDevicePublicKeys());
+        assertTrue(getActivationStatusResponse(activationId).getDevicePublicKeys().isEmpty());
+        assertTrue(getActivationStatusResponse(activationId, false, false).getDevicePublicKeys().isEmpty());
     }
 
     @Test
@@ -279,7 +297,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0)));
@@ -291,7 +309,7 @@ class ActivationServiceBehaviorTest {
         sharedSecretRequest.setAlgorithm(SharedSecretAlgorithm.EC_P384_ML_L3.name());
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Prepare activation with missing devicePublicKey
         final String activationCode = initActivationResponse.getActivationCode();
@@ -332,7 +350,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0)));
@@ -343,7 +361,7 @@ class ActivationServiceBehaviorTest {
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         requestL2.setDevicePublicKeys(devicePublicKeys);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Create activation
         final String applicationKey = detailResponse.getVersions().get(0).getApplicationKey();
@@ -395,7 +413,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0), serverResponse.getEncapsulatedKeys().get(1)));
@@ -406,7 +424,7 @@ class ActivationServiceBehaviorTest {
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         requestL2.setDevicePublicKeys(devicePublicKeys);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Create activation
         final String applicationKey = detailResponse.getVersions().get(0).getApplicationKey();
@@ -447,7 +465,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0)));
@@ -459,7 +477,7 @@ class ActivationServiceBehaviorTest {
         sharedSecretRequest.setAlgorithm(SharedSecretAlgorithm.EC_P384_ML_L3.name());
         requestL2.setSharedSecretRequest(sharedSecretRequest);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(detailResponse, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Create activation with missing devicePublicKey
         final String applicationKey = detailResponse.getVersions().get(0).getApplicationKey();
@@ -675,13 +693,13 @@ class ActivationServiceBehaviorTest {
     private ActivationLayer2Response decryptResponse(CreateActivationResponse response, ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor) throws Exception {
         final AeadEncryptedResponse encryptedResponse = new AeadEncryptedResponse(response.getEncryptedData(), response.getTimestamp());
         final byte[] decryptedActivationResponsePayload = clientEncryptor.decryptResponse(encryptedResponse);
-        return OBJECT_MAPPER.readValue(decryptedActivationResponsePayload, ActivationLayer2Response.class);
+        return objectMapper.readValue(decryptedActivationResponsePayload, ActivationLayer2Response.class);
     }
 
     private ActivationLayer2Response decryptResponse(PrepareActivationResponse response, ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor) throws Exception {
         final AeadEncryptedResponse encryptedResponse = new AeadEncryptedResponse(response.getEncryptedData(), response.getTimestamp());
         final byte[] decryptedActivationResponsePayload = clientEncryptor.decryptResponse(encryptedResponse);
-        return OBJECT_MAPPER.readValue(decryptedActivationResponsePayload, ActivationLayer2Response.class);
+        return objectMapper.readValue(decryptedActivationResponsePayload, ActivationLayer2Response.class);
     }
 
     private ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> getClientEncryptor(GetApplicationDetailResponse applicationDetail,
@@ -749,7 +767,7 @@ class ActivationServiceBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         final DefaultSharedSecretResponse sharedSecretResponse = new DefaultSharedSecretResponse();
         sharedSecretResponse.setSalt(serverResponse.getSalt());
         sharedSecretResponse.setEncapsulatedKeys(List.of(serverResponse.getEncapsulatedKeys().get(0)));
@@ -761,7 +779,7 @@ class ActivationServiceBehaviorTest {
         requestL2.setDevicePublicKeys(devicePublicKeys);
         requestL2.setActivationOtp(otpToUse);
         final ClientEncryptor<AeadEncryptedRequest, AeadEncryptedResponse> clientEncryptor = getClientEncryptor(applicationDetail, temporarySharedSecret, temporaryKeyId);
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(requestL2));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(requestL2));
 
         // Prepare activation
         final String activationCode = initActivationResponse.getActivationCode();
@@ -795,6 +813,14 @@ class ActivationServiceBehaviorTest {
     private GetActivationStatusResponse getActivationStatusResponse(final String activationId) throws Exception {
         final GetActivationStatusRequest statusRequest = new GetActivationStatusRequest();
         statusRequest.setActivationId(activationId);
+        return activationStatusServiceBehavior.getActivationStatus(statusRequest);
+    }
+
+    private GetActivationStatusResponse getActivationStatusResponse(final String activationId, final boolean includeStatusBlob, final boolean includeDevicePublicKeys) throws Exception {
+        final GetActivationStatusRequest statusRequest = new GetActivationStatusRequest();
+        statusRequest.setActivationId(activationId);
+        statusRequest.setIncludeStatusBlob(includeStatusBlob);
+        statusRequest.setIncludeDevicePublicKeys(includeDevicePublicKeys);
         return activationStatusServiceBehavior.getActivationStatus(statusRequest);
     }
 

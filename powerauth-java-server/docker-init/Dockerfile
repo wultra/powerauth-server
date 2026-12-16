@@ -1,9 +1,3 @@
-FROM liquibase:4.33.0-alpine
+FROM ghcr.io/wultra/wultra-base-images:jre-semeru-25-liquibase-4_7@sha256:6963408bef07b7d5f1ec6ebab97dab6c8fce071a0f9fa8235ee1a9b5ad2f035e
 
-LABEL maintainer="Wultra <hello@wultra.com>"
-
-COPY powerauth-java-server/docker-init/liquibase/data /liquibase/changelog
-COPY powerauth-java-server/docker-init/docker-entrypoint.sh /docker-entrypoint.sh
-
-USER liquibase
-ENTRYPOINT ["/docker-entrypoint.sh"]
+COPY docs/db/changelog/changesets/powerauth-java-server $LB_HOME/db/changelog/

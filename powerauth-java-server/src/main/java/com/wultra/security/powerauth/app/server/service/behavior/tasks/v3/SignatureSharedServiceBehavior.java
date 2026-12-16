@@ -22,10 +22,10 @@ import com.wultra.security.powerauth.app.server.configuration.PowerAuthServiceCo
 import com.wultra.security.powerauth.app.server.converter.SignatureTypeConverter;
 import com.wultra.security.powerauth.app.server.database.model.AdditionalInformation;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
-import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
 import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationHistoryServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
+import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationBlockService;
 import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
@@ -73,10 +73,10 @@ public class SignatureSharedServiceBehavior {
     private final PowerAuthServiceConfiguration powerAuthServiceConfiguration;
     private final ActivationContextValidator activationValidator;
     private final ActivationRepository activationRepository;
+    private final ActivationBlockService activationBlockService;
 
     private final PowerAuthServerKeyFactory powerAuthServerKeyFactory = new PowerAuthServerKeyFactory();
     private final PowerAuthServerAuthentication powerAuthServerAuthentication = new PowerAuthServerAuthentication();
-    private final SignatureTypeConverter signatureTypeConverter = new SignatureTypeConverter();
     private final CryptographyServiceFactory cryptographyServiceFactory;
 
     /**
@@ -113,8 +113,9 @@ public class SignatureSharedServiceBehavior {
      * @param activation Activation used for signature verification.
      * @param signatureRequest Online signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidApplicationVersion(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInvalidApplicationVersion(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleInvalidApplicationVersionImpl(activation, signatureRequest.getSignatureData(), signatureRequest.getSignatureType(), currentTimestamp);
     }
 
@@ -124,8 +125,9 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param onlineSignatureRequest Online signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleValidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OnlineSignatureRequest onlineSignatureRequest, Date currentTimestamp) {
+    public void handleValidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OnlineSignatureRequest onlineSignatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleValidSignatureImpl(activation, verificationResponse, onlineSignatureRequest.getSignatureData(), currentTimestamp);
     }
 
@@ -135,8 +137,9 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param offlineSignatureRequest Offline signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleValidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OfflineSignatureRequest offlineSignatureRequest, Date currentTimestamp) {
+    public void handleValidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OfflineSignatureRequest offlineSignatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleValidSignatureImpl(activation, verificationResponse, offlineSignatureRequest.getSignatureData(), currentTimestamp);
     }
 
@@ -146,8 +149,9 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param signatureRequest Online signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OnlineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInvalidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OnlineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleInvalidSignatureImpl(activation, verificationResponse, signatureRequest.getSignatureData(), signatureRequest.getSignatureType(), currentTimestamp, false);
     }
 
@@ -157,8 +161,9 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param signatureRequest Offline signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInvalidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OfflineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInvalidSignature(ActivationRecordEntity activation, SignatureResponse verificationResponse, OfflineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         final SignatureType signatureType = signatureRequest.getSignatureTypes().iterator().next();
         final boolean biometryAllowedInOfflineMode = signatureRequest.getSignatureTypes().size() > 1 && signatureRequest.getSignatureTypes().contains(SignatureType.POSSESSION_BIOMETRY);
         handleInvalidSignatureImpl(activation, verificationResponse, signatureRequest.getSignatureData(), signatureType, currentTimestamp, biometryAllowedInOfflineMode);
@@ -169,8 +174,9 @@ public class SignatureSharedServiceBehavior {
      * @param activation Activation used for signature verification.
      * @param signatureRequest Online signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationSignature(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInactiveActivationSignature(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleInactiveActivationSignatureImpl(activation, signatureRequest.getSignatureData(), signatureRequest.getSignatureType(), currentTimestamp);
     }
 
@@ -179,8 +185,9 @@ public class SignatureSharedServiceBehavior {
      * @param activation Activation used for signature verification.
      * @param signatureRequest Online signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationWithMismatchSignature(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInactiveActivationWithMismatchSignature(ActivationRecordEntity activation, OnlineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         handleInactiveActivationWithMismatchSignatureImpl(activation, signatureRequest.getSignatureData(), signatureRequest.getSignatureType(), currentTimestamp);
     }
 
@@ -189,8 +196,9 @@ public class SignatureSharedServiceBehavior {
      * @param activation Activation used for signature verification.
      * @param signatureRequest Offline signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationSignature(ActivationRecordEntity activation, OfflineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInactiveActivationSignature(ActivationRecordEntity activation, OfflineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         final SignatureType signatureType = signatureRequest.getSignatureTypes().iterator().next();
         handleInactiveActivationSignatureImpl(activation, signatureRequest.getSignatureData(), signatureType, currentTimestamp);
     }
@@ -200,8 +208,9 @@ public class SignatureSharedServiceBehavior {
      * @param activation Activation used for signature verification.
      * @param signatureRequest Offline signature verification request.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    public void handleInactiveActivationWithMismatchSignature(ActivationRecordEntity activation, OfflineSignatureRequest signatureRequest, Date currentTimestamp) {
+    public void handleInactiveActivationWithMismatchSignature(ActivationRecordEntity activation, OfflineSignatureRequest signatureRequest, Date currentTimestamp) throws GenericServiceException {
         final SignatureType signatureType = signatureRequest.getSignatureTypes().iterator().next();
         handleInactiveActivationWithMismatchSignatureImpl(activation, signatureRequest.getSignatureData(), signatureType, currentTimestamp);
     }
@@ -261,7 +270,7 @@ public class SignatureSharedServiceBehavior {
             // Check all signature types for each counter value in case there are multiple signature types
             for (SignatureType signatureType : signatureTypes) {
                 // Get the signature keys according to the signature type
-                final PowerAuthCodeType powerAuthSignatureTypes = signatureTypeConverter.convertFrom(signatureType);
+                final PowerAuthCodeType powerAuthSignatureTypes = SignatureTypeConverter.convert(signatureType);
                 final List<SecretKey> signatureKeys = powerAuthServerKeyFactory.keysForAuthenticationCodeType(powerAuthSignatureTypes, masterSecretKey);
 
                 signatureValid = powerAuthServerAuthentication.validateAuthCode(signatureData.getData(), signatureData.getSignature(), signatureKeys, ctrData, signatureData.getAuthCodeConfiguration());
@@ -289,8 +298,9 @@ public class SignatureSharedServiceBehavior {
      * @param signatureData Data related to the signature.
      * @param signatureType Signature type used for signature verification.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInvalidApplicationVersionImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) {
+    private void handleInvalidApplicationVersionImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // By default do not notify listeners
@@ -304,8 +314,8 @@ public class SignatureSharedServiceBehavior {
             activation.setFailedAttempts(activation.getFailedAttempts() + 1);
             final long remainingAttempts = (activation.getMaxFailedAttempts() - activation.getFailedAttempts());
             if (remainingAttempts <= 0) {
-                activation.setActivationStatus(ActivationStatus.BLOCKED);
-                activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+                activationBlockService.blockActivation(activation, currentTimestamp);
+                logger.info("action: handleInvalidApplicationVersion, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
                 // Save the activation and log change
                 activationHistoryServiceBehavior.saveActivationAndLogChange(activation);
                 final KeyValue entry = new KeyValue();
@@ -339,8 +349,9 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param signatureData Data related to the signature.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleValidSignatureImpl(ActivationRecordEntity activation, SignatureResponse verificationResponse, SignatureData signatureData, Date currentTimestamp) {
+    private void handleValidSignatureImpl(ActivationRecordEntity activation, SignatureResponse verificationResponse, SignatureData signatureData, Date currentTimestamp) throws GenericServiceException {
         // Keep unchanged values of ctrDataBase64 and counter before calculating next ones.
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
@@ -356,6 +367,9 @@ public class SignatureSharedServiceBehavior {
         if (notPossessionFactorSignature(verificationResponse.getUsedSignatureType())) {
             activation.setFailedAttempts(0L);
         }
+
+        // Reset temporary block counter and expire timestamp on successful authentication, if required
+        activationBlockService.resetTemporaryBlockState(activation);
 
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
@@ -373,9 +387,10 @@ public class SignatureSharedServiceBehavior {
      * @param verificationResponse Signature verification response.
      * @param signatureData Data related to the signature.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
     private void handleInvalidSignatureImpl(ActivationRecordEntity activation, SignatureResponse verificationResponse, SignatureData signatureData, SignatureType signatureType,
-                                            Date currentTimestamp, boolean biometryAllowedInOfflineMode) {
+                                            Date currentTimestamp, boolean biometryAllowedInOfflineMode) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // By default do not notify listeners
@@ -402,8 +417,8 @@ public class SignatureSharedServiceBehavior {
 
         long remainingAttempts = (activation.getMaxFailedAttempts() - activation.getFailedAttempts());
         if (remainingAttempts <= 0) {
-            activation.setActivationStatus(ActivationStatus.BLOCKED);
-            activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+            activationBlockService.blockActivation(activation, currentTimestamp);
+            logger.info("action: handleInvalidSignature, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
             // Save the activation and log change
             activationHistoryServiceBehavior.saveActivationAndLogChange(activation);
             final KeyValue entry = new KeyValue();
@@ -433,8 +448,9 @@ public class SignatureSharedServiceBehavior {
      * @param signatureData Data related to the signature.
      * @param signatureType Used signature type.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInactiveActivationSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) {
+    private void handleInactiveActivationSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) throws GenericServiceException {
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
 
@@ -453,16 +469,17 @@ public class SignatureSharedServiceBehavior {
      * @param signatureData Data related to the signature.
      * @param signatureType Used signature type.
      * @param currentTimestamp Signature verification timestamp.
+     * @throws GenericServiceException In case of a business logic error.
      */
-    private void handleInactiveActivationWithMismatchSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) {
+    private void handleInactiveActivationWithMismatchSignatureImpl(ActivationRecordEntity activation, SignatureData signatureData, SignatureType signatureType, Date currentTimestamp) throws GenericServiceException {
         final AuditingServiceBehavior.ActivationRecordDto activationDto = createActivationDtoFrom(activation);
 
         // Update the last used date
         activation.setTimestampLastUsed(currentTimestamp);
 
         // Enforce the blocked status on activation
-        activation.setActivationStatus(ActivationStatus.BLOCKED);
-        activation.setBlockedReason(AdditionalInformation.Reason.BLOCKED_REASON_MAX_FAILED_ATTEMPTS);
+        activationBlockService.blockActivation(activation, currentTimestamp);
+        logger.info("action: handleInactiveActivationWithMismatchSignature, state: blocked, activationId: {}, blockedReason: {}", activation.getActivationId(), activation.getBlockedReason());
 
         // Save the activation and log change
         activationHistoryServiceBehavior.saveActivationAndLogChange(activation);

@@ -18,10 +18,6 @@
 
 package com.wultra.security.powerauth.app.server.configuration;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.EncryptionAlgorithm;
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.constraints.Max;
@@ -32,11 +28,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
+import tools.jackson.databind.SerializationFeature;
 
 import java.time.Duration;
 import java.util.Base64;
@@ -97,28 +95,12 @@ public class PowerAuthServiceConfiguration {
     private Boolean restrictAccess;
 
     /**
-     * When a duplicate activation ID is encountered during the activation, how
-     * many times generate a new one.
-     */
-    @Value("${powerauth.service.crypto.generateActivationIdIterations}")
-    @Min(1)
-    private int activationGenerateActivationIdIterations;
-
-    /**
      * When a duplicate token ID is encountered during the token generation, how
      * many times generate a new one.
      */
     @Value("${powerauth.service.crypto.generateTokenIdIterations}")
     @Min(1)
     private int generateTokenIdIterations;
-
-    /**
-     * When a duplicate activation code is encountered during the
-     * activation, how many times generate a new one.
-     */
-    @Value("${powerauth.service.crypto.generateActivationCodeIterations}")
-    @Min(1)
-    private int activationGenerateActivationCodeIterations;
 
     /**
      * When a duplicate operation ID is encountered, how many times generate a new one.
@@ -149,6 +131,41 @@ public class PowerAuthServiceConfiguration {
     @Min(0)
     @Max(64)
     private long authenticationCodeMaxFailedAttempts;
+
+    /**
+     * Whether the temporary activation block feature is enabled. When enabled, the activation that reaches
+     * the maximum number of failed attempts is blocked only for a limited time and automatically returned
+     * to ACTIVE state. Disabling this flag does not affect the lifting of temporary blocks that were
+     * already set in the database.
+     */
+    @Value("${powerauth.service.crypto.temporaryActivationBlock.enabled:false}")
+    private boolean temporaryBlockEnabled;
+
+    /**
+     * Base period (in milliseconds) for the temporary activation block. The first temporary block lasts
+     * this many milliseconds; each consecutive block is prolonged by the configured multiplier.
+     * Default is 300 000 ms (5 minutes).
+     */
+    @Value("${powerauth.service.crypto.temporaryActivationBlock.periodInMilliseconds:300000}")
+    @Min(1)
+    private long temporaryBlockPeriodInMilliseconds;
+
+    /**
+     * Multiplier used to extend the temporary block period for consecutive blocks. With the default value
+     * of 2 the n-th consecutive temporary block lasts {@code periodInMilliseconds * 2^(n-1)} milliseconds.
+     * Must be at least 1.
+     */
+    @Value("${powerauth.service.crypto.temporaryActivationBlock.multiplier:2}")
+    @Min(1)
+    private int temporaryBlockMultiplier;
+
+    /**
+     * Whether operation parameter values are checked for the Unicode bidirectional formatting characters
+     * {@code U+202A}-{@code U+202E} and {@code U+2066}-{@code U+2069} (CVE-2021-42574). When enabled, creating an operation with such
+     * a character in any parameter value is rejected.
+     */
+    @Value("${powerauth.service.operation.validateUnicodeControlChars:true}")
+    private boolean validateUnicodeControlChars;
 
     /**
      * When validating the authentication code, how many iterations ahead to look in case authentication code verification fails for the first
@@ -293,18 +310,12 @@ public class PowerAuthServiceConfiguration {
     private Duration temporaryKeyValidity;
 
     /**
-     * Prepare and configure object mapper.
-     * @return Object mapper.
+     * Customize the Spring Boot auto-configured {@code jacksonJsonMapper}.
+     * @return Customizer applied to the auto-configured JSON mapper.
      */
     @Bean
-    public ObjectMapper objectMapper() {
-        final ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-        objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
-        objectMapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
-        objectMapper.registerModule(new JavaTimeModule());
-        return objectMapper;
+    public JsonMapperBuilderCustomizer jsonMapperBuilderCustomizer() {
+        return builder -> builder.enable(SerializationFeature.INDENT_OUTPUT);
     }
 
     /**
@@ -384,22 +395,6 @@ public class PowerAuthServiceConfiguration {
     }
 
     /**
-     * Get number of activation ID generation attempts in case of collision.
-     * @return Retry iteration count (10, by default).
-     */
-    public int getActivationGenerateActivationIdIterations() {
-        return activationGenerateActivationIdIterations;
-    }
-
-    /**
-     * Set number of activation ID generation attempts in case of collision.
-     * @param activationGenerateActivationIdIterations Retry iteration count (10, by default).
-     */
-    public void setActivationGenerateActivationIdIterations(int activationGenerateActivationIdIterations) {
-        this.activationGenerateActivationIdIterations = activationGenerateActivationIdIterations;
-    }
-
-    /**
      * Get number of token ID generation attempts in case of collision.
      * @return Retry iteration count (10, by default).
      */
@@ -413,22 +408,6 @@ public class PowerAuthServiceConfiguration {
      */
     public void setGenerateTokenIdIterations(int generateTokenIdIterations) {
         this.generateTokenIdIterations = generateTokenIdIterations;
-    }
-
-    /**
-     * Get number of activation code generation attempts in case of collision.
-     * @return Retry iteration count (10, by default).
-     */
-    public int getActivationGenerateActivationCodeIterations() {
-        return activationGenerateActivationCodeIterations;
-    }
-
-    /**
-     * Set number of activation code generation attempts in case of collision.
-     * @param activationGenerateActivationCodeIterations Retry iteration count (10, by default).
-     */
-    public void setActivationGenerateActivationCodeIterations(int activationGenerateActivationCodeIterations) {
-        this.activationGenerateActivationCodeIterations = activationGenerateActivationCodeIterations;
     }
 
     /**

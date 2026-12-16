@@ -24,6 +24,7 @@ import com.wultra.security.powerauth.app.server.database.model.enumeration.Activ
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.data.util.ProxyUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -103,10 +104,18 @@ public class SignatureEntity implements Serializable {
     private String signatureType;
 
     /**
-     * Signature.
+     * Authentication code for PowerAuth v3/v4 authentication-code records. Null for asymmetric-signature
+     * records, which store their value in {@link #signatureAsymmetric} instead.
      */
-    @Column(name = "signature", nullable = false, updatable = false)
+    @Column(name = "signature", updatable = false)
     private String signature;
+
+    /**
+     * Asymmetric signature (ECDSA, ML-DSA) stored as CLOB. Mutually exclusive with {@link #signature}:
+     * symmetric records populate {@code signature}; asymmetric records populate {@code signatureAsymmetric}.
+     */
+    @Column(name = "signature_asymmetric", updatable = false, columnDefinition = "CLOB")
+    private String signatureAsymmetric;
 
     /**
      * Signature metadata associated with this signature.
@@ -120,6 +129,18 @@ public class SignatureEntity implements Serializable {
      */
     @Column(name = "signature_data_body", updatable = false, columnDefinition = "CLOB")
     private String signatureDataBody;
+
+    /**
+     * Signature algorithm (e.g. PowerAuth-V3, PowerAuth-V4, ECDSA, ML-DSA-67).
+     */
+    @Column(name = "signature_algorithm", updatable = false)
+    private String signatureAlgorithm;
+
+    /**
+     * Signature format. Stored for asymmetric signature audit records (e.g. DER, JOSE).
+     */
+    @Column(name = "signature_format", updatable = false)
+    private String signatureFormat;
 
     /**
      * Signature audit record note.
@@ -145,6 +166,18 @@ public class SignatureEntity implements Serializable {
     @Column(name = "timestamp_created", nullable = false)
     private Date timestampCreated;
 
+    /**
+     * Return the audited value of this record: the authentication code for
+     * PowerAuth v3/v4 records, or the asymmetric signature (ECDSA, ML-DSA) for asymmetric records.
+     * These two are mutually exclusive.
+     *
+     * @return Authentication code if present, otherwise the asymmetric signature.
+     */
+    @Transient
+    public String getAuditedSignature() {
+        return signature != null ? signature : signatureAsymmetric;
+    }
+
     @Override
     public int hashCode() {
         int hash = 7;
@@ -155,6 +188,7 @@ public class SignatureEntity implements Serializable {
         hash = 23 * hash + Objects.hashCode(this.dataBase64);
         hash = 23 * hash + Objects.hashCode(this.signatureType);
         hash = 23 * hash + Objects.hashCode(this.signature);
+        hash = 23 * hash + Objects.hashCode(this.signatureAsymmetric);
         hash = 23 * hash + Objects.hashCode(this.signatureMetadata);
         hash = 23 * hash + Objects.hashCode(this.signatureDataBody);
         hash = 23 * hash + Objects.hashCode(this.additionalInfo);
@@ -166,62 +200,37 @@ public class SignatureEntity implements Serializable {
     }
 
     @Override
-    public boolean equals(Object obj) {
-        if (this == obj) {
+    public boolean equals(Object o) {
+        if (this == o) {
             return true;
         }
-        if (obj == null) {
+        if (null == o) {
             return false;
         }
-        if (getClass() != obj.getClass()) {
+        if (!ProxyUtils.getUserClass(this).equals(ProxyUtils.getUserClass(o))) {
             return false;
         }
-        final SignatureEntity other = (SignatureEntity) obj;
-        if (!Objects.equals(this.dataBase64, other.dataBase64)) {
-            return false;
-        }
-        if (!Objects.equals(this.signatureType, other.signatureType)) {
-            return false;
-        }
-        if (!Objects.equals(this.signature, other.signature)) {
-            return false;
-        }
-        if (!Objects.equals(this.signatureMetadata, other.signatureMetadata)) {
-            return false;
-        }
-        if (!Objects.equals(this.signatureDataBody, other.signatureDataBody)) {
-            return false;
-        }
-        if (!Objects.equals(this.additionalInfo, other.additionalInfo)) {
-            return false;
-        }
-        if (!Objects.equals(this.activation, other.activation)) {
-            return false;
-        }
-        if (!Objects.equals(this.activationCounter, other.activationCounter)) {
-            return false;
-        }
-        if (!Objects.equals(this.activationCtrDataBase64, other.activationCtrDataBase64)) {
-            return false;
-        }
-        if (!Objects.equals(this.activationStatus, other.activationStatus)) {
-            return false;
-        }
-        if (!Objects.equals(this.valid, other.valid)) {
-            return false;
-        }
-        if (!Objects.equals(this.version, other.version)) {
-            return false;
-        }
-        if (!Objects.equals(this.timestampCreated, other.timestampCreated)) {
-            return false;
-        }
-        return Objects.equals(this.note, other.note);
+        final SignatureEntity other = (SignatureEntity) o;
+        return Objects.equals(this.dataBase64, other.dataBase64)
+                && Objects.equals(this.signatureType, other.signatureType)
+                && Objects.equals(this.signature, other.signature)
+                && Objects.equals(this.signatureAsymmetric, other.signatureAsymmetric)
+                && Objects.equals(this.signatureMetadata, other.signatureMetadata)
+                && Objects.equals(this.signatureDataBody, other.signatureDataBody)
+                && Objects.equals(this.additionalInfo, other.additionalInfo)
+                && Objects.equals(this.activation, other.activation)
+                && Objects.equals(this.activationCounter, other.activationCounter)
+                && Objects.equals(this.activationCtrDataBase64, other.activationCtrDataBase64)
+                && Objects.equals(this.activationStatus, other.activationStatus)
+                && Objects.equals(this.valid, other.valid)
+                && Objects.equals(this.version, other.version)
+                && Objects.equals(this.timestampCreated, other.timestampCreated)
+                && Objects.equals(this.note, other.note);
     }
 
     @Override
     public String toString() {
-        return "SignatureEntity{" + "id=" + id + ", activation=" + activation + ", activationCounter=" + activationCounter + ", activationCtrDataBase64=" + activationCtrDataBase64 + ", activationStatus=" + activationStatus + ", dataBase64=" + dataBase64 + ", authenticationCodeType=" + signatureType + ", signature=" + signature + ", additionalInfo= " + additionalInfo + ", valid=" + valid + ", version=" + version + ", note=" + note + ", timestampCreated=" + timestampCreated + "}";
+        return "SignatureEntity{" + "id=" + id + ", activation=" + activation + ", activationCounter=" + activationCounter + ", activationCtrDataBase64=" + activationCtrDataBase64 + ", activationStatus=" + activationStatus + ", dataBase64=" + dataBase64 + ", signatureType=" + signatureType + ", signaturePresent=" + (signature != null) + ", signatureAsymmetricLength=" + (signatureAsymmetric != null ? signatureAsymmetric.length() : 0) + ", additionalInfo= " + additionalInfo + ", valid=" + valid + ", version=" + version + ", note=" + note + ", timestampCreated=" + timestampCreated + "}";
     }
 
 }

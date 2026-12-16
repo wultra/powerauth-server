@@ -27,6 +27,7 @@ import com.wultra.security.powerauth.crypto.lib.v4.model.context.SharedSecretAlg
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.springframework.data.util.ProxyUtils;
 
 import java.io.Serial;
@@ -142,13 +143,13 @@ public class ActivationRecordEntity implements Serializable {
     /**
      * Base64 encoded server private key.
      */
-    @Column(name = "server_private_key_base64", nullable = false)
+    @Column(name = "server_private_key_base64")
     private String serverPrivateKeyBase64;
 
     /**
      * Base64 encoded server public key
      */
-    @Column(name = "server_public_key_base64", nullable = false)
+    @Column(name = "server_public_key_base64")
     private String serverPublicKeyBase64;
 
     /**
@@ -227,6 +228,24 @@ public class ActivationRecordEntity implements Serializable {
     private String blockedReason;
 
     /**
+     * Timestamp until which the activation is temporarily blocked because of too many failed attempts.
+     * After this timestamp the activation is automatically returned to ACTIVE state on next access
+     * or by the scheduled job. Only applicable for cryptography protocol v4.
+     * Null when no temporary block is in effect.
+     */
+    @Column(name = "timestamp_block_expire")
+    private Date timestampBlockExpire;
+
+    /**
+     * Counter of consecutive temporary blocks. Used as exponent for the temporary block period multiplier:
+     * the n-th consecutive block lasts {@code periodInMilliseconds * multiplier^(n-1)} milliseconds.
+     * Reset to zero on a successful authentication.
+     */
+    @Column(name = "temporary_block_count", nullable = false)
+    @ColumnDefault("0")
+    private Long temporaryBlockCount = 0L;
+
+    /**
      * Mode of server private key encryption {@code (0 = NO_ENCRYPTION, 1 = AES_HMAC)}.
      */
     @Column(name = "server_private_key_encryption", nullable = false)
@@ -241,29 +260,31 @@ public class ActivationRecordEntity implements Serializable {
     private SharedSecretAlgorithm cryptoAlgorithm;
 
     /**
-     * Device public keys for newer cryptography algorithms serialized into JSON.
+     * Device public keys for V4 cryptography algorithms.
      */
-    @Column(name = "device_public_keys", columnDefinition = "CLOB")
-    private String devicePublicKeys;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "device_public_key_id")
+    private DevicePublicKeyEntity devicePublicKey;
 
     /**
-     * Server private keys for newer cryptography algorithms serialized into JSON.
+     * Server private keys for V4 cryptography algorithms.
      */
-    @Column(name = "server_private_keys", columnDefinition = "CLOB")
-    private String serverPrivateKeys;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "server_private_key_id")
+    private ServerPrivateKeyEntity serverPrivateKey;
 
     /**
-     * Mode of server private keys encryption {@code (0 = NO_ENCRYPTION, 1 = AES_HMAC)}.
+     * Server public keys for V4 cryptography algorithms.
      */
-    @Column(name = "server_private_keys_encryption", nullable = false)
-    @Enumerated
-    private EncryptionAlgorithm serverPrivateKeysEncryption;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "server_public_key_id")
+    private ServerPublicKeyEntity serverPublicKey;
 
     /**
-     * Server public keys for newer cryptography algorithms serialized into JSON.
+     * Activation fingerprint derived from device public key and server public key.
      */
-    @Column(name = "server_public_keys", columnDefinition = "CLOB")
-    private String serverPublicKeys;
+    @Column(name = "activation_fingerprint")
+    private String activationFingerprint;
 
     /**
      * Pre-computed shared secret.
@@ -369,14 +390,17 @@ public class ActivationRecordEntity implements Serializable {
     }
 
     @Override
-    public boolean equals(Object obj) {
-        if (this == obj) {
+    public boolean equals(Object o) {
+        if (this == o) {
             return true;
         }
-        if (obj == null || !this.getClass().equals(ProxyUtils.getUserClass(obj))) {
+        if (null == o) {
             return false;
         }
-        final ActivationRecordEntity other = (ActivationRecordEntity) obj;
+        if (!ProxyUtils.getUserClass(this).equals(ProxyUtils.getUserClass(o))) {
+            return false;
+        }
+        final ActivationRecordEntity other = (ActivationRecordEntity) o;
         return Objects.equals(this.activationCode, other.activationCode);
     }
 

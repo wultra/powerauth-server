@@ -17,8 +17,6 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.wultra.core.rest.client.base.RestClientException;
 import com.wultra.security.powerauth.app.server.configuration.PowerAuthCallbacksConfiguration;
@@ -54,6 +52,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -378,7 +378,7 @@ public class CallbackUrlBehavior {
             try {
                 final Object additionalData = objectMapper.readValue(activation.getAdditionalData(), Object.class);
                 callbackData.put("additionalData", additionalData);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 logger.error("Unable to deserialize additionalData: {}, activationId: {}", activation.getAdditionalData(), activation.getActivationId(), e);
             }
         }
@@ -444,6 +444,9 @@ public class CallbackUrlBehavior {
         if (callbackUrlEntity.getAttributes().contains("status")) {
             callbackData.put("status", operation.getStatus());
         }
+        if (callbackUrlEntity.getAttributes().contains("statusReason")) {
+            callbackData.put("statusReason", operation.getStatusReason());
+        }
         if (callbackUrlEntity.getAttributes().contains("data")) {
             callbackData.put("data", operation.getData());
         }
@@ -486,6 +489,8 @@ public class CallbackUrlBehavior {
             return;
         }
 
+        convertDatesToEpochMillis(callbackData);
+
         if (callbackUrlEventService.failureThresholdReached(callbackUrlEntity)) {
             logger.warn("Callback URL has reached failure threshold, associated events are not dispatched: callbackUrlId={}", callbackUrlEntity.getId());
             callbackUrlEventService.createAndSaveFailedEvent(callbackUrlEntity, callbackData);
@@ -511,6 +516,39 @@ public class CallbackUrlBehavior {
             logger.debug("CallbackUrlEventEntity was rejected by the executor: callbackUrlEntityId={}", callbackUrlEvent.entityId());
             callbackUrlEventQueueService.enqueueToDatabase(callbackUrlEvent);
         }
+    }
+
+    /**
+     * Convert every {@link Date} value in the callback data to its epoch-millisecond representation, so that
+     * the callback timestamps are serialized as JSON numbers (epoch milliseconds) instead of ISO-8601 strings.
+     * <p>
+     * PowerAuth callbacks are dispatched with a wultra-core {@code DefaultRestClient}, which historically
+     * (Jackson 2) serialized {@link Date} values as numeric epoch timestamps. This conversion is applied to
+     * the in-memory map <em>before</em> it is both stored to the database (via {@code MapToJsonConverter},
+     * which uses the application {@code ObjectMapper}) and dispatched. It therefore guarantees the numeric
+     * wire format on both callback dispatch sub-paths: the instant first-attempt dispatch and the
+     * reload/retry dispatch that re-serializes the value persisted in the database. Nested maps and
+     * collections are traversed so any {@link Date} is converted regardless of nesting.
+     *
+     * @param data Callback data to convert in place.
+     */
+    private static void convertDatesToEpochMillis(final Map<String, Object> data) {
+        for (final Map.Entry<String, Object> entry : data.entrySet()) {
+            entry.setValue(convertDateValue(entry.getValue()));
+        }
+    }
+
+    private static Object convertDateValue(final Object value) {
+        if (value instanceof Date date) {
+            return date.getTime();
+        } else if (value instanceof Map<?, ?> map) {
+            final Map<Object, Object> converted = new LinkedHashMap<>(map);
+            converted.replaceAll((k, v) -> convertDateValue(v));
+            return converted;
+        } else if (value instanceof Collection<?> collection) {
+            return collection.stream().map(CallbackUrlBehavior::convertDateValue).toList();
+        }
+        return value;
     }
 
     /**

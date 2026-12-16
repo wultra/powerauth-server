@@ -19,8 +19,6 @@
 
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationTransferType;
@@ -30,6 +28,8 @@ import com.wultra.security.powerauth.app.server.service.behavior.tasks.Activatio
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationValidationServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
 import com.wultra.security.powerauth.app.server.service.crypto.AlgorithmValidationService;
+import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
+import com.wultra.security.powerauth.app.server.service.crypto.v4.KeyPairGenerationService;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
@@ -48,8 +48,9 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.util.Base64;
 
 /**
@@ -68,6 +69,8 @@ public class ActivationProcessServiceBehavior {
     private final ObjectMapper objectMapper;
     private final ActivationRemoveServiceBehavior activationRemoveServiceBehavior;
     private final AlgorithmValidationService algorithmValidationService;
+    private final KeyPairGenerationService keyPairGenerationService;
+    private final CryptographyServiceFactory cryptographyServiceFactory;
 
     public AeadEncryptedResponse processNewActivation(ActivationRecordEntity activation, DecryptionResult decryptionResult, String protocolVersion) throws GenericServiceException {
         try {
@@ -78,7 +81,7 @@ public class ActivationProcessServiceBehavior {
             ActivationLayer2Request layer2Request;
             try {
                 layer2Request = objectMapper.readValue(activationData, ActivationLayer2Request.class);
-            } catch (IOException ex) {
+            } catch (JacksonException ex) {
                 logger.warn("Invalid activation request, activation ID: {}", activation.getActivationId());
                 // Activation failed due to invalid request, rollback transaction
                 throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.INVALID_REQUEST);
@@ -100,8 +103,13 @@ public class ActivationProcessServiceBehavior {
                 throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.CRYPTOGRAPHY_ALGORITHM_NOT_SUPPORTED);
             }
 
+            activation.setCryptoAlgorithm(algorithm);
+
             // Validate activation OTP for stage ON_KEY_EXCHANGE
             activationValidationServiceBehavior.validateActivationOtp(CommitPhase.ON_KEY_EXCHANGE, layer2Request.getActivationOtp(), activation, null);
+
+            // Generate new server key pairs
+            keyPairGenerationService.generateServerKeyPairs(activation, algorithm);
 
             // Initialize hash based counter
             final HashBasedCounter counter = new HashBasedCounter(protocolVersion);
@@ -124,7 +132,9 @@ public class ActivationProcessServiceBehavior {
                 throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.GENERIC_CRYPTOGRAPHY_ERROR);
             }
 
-            activation.setCryptoAlgorithm(SharedSecretAlgorithm.valueOf(requestPayload.getSharedSecretRequest().getAlgorithm()));
+            // Store the activation fingerprint
+            final String activationFingerprint = cryptographyServiceFactory.getService(algorithm).generateActivationFingerprint(activation);
+            activation.setActivationFingerprint(activationFingerprint);
 
             // Update and persist the activation record
             changeActivationStatusAndDeleteParent(activation, layer2Request);
@@ -154,7 +164,7 @@ public class ActivationProcessServiceBehavior {
 
             // Encrypt response data
             return (AeadEncryptedResponse) decryptionResult.getServerEncryptor().encryptResponse(responseData);
-        } catch (EncryptorException | JsonProcessingException ex) {
+        } catch (EncryptorException | JacksonException ex) {
             logger.error(ex.getMessage(), ex);
             // Rollback transaction to avoid data inconsistency because of cryptography errors
             throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.DECRYPTION_FAILED);

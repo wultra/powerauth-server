@@ -338,6 +338,24 @@ public interface PowerAuthClient {
     GetActivationStatusResponse getActivationStatus(String activationId) throws PowerAuthClientException;
 
     /**
+     * Retrieve activation detail without the status blob.
+     * <p>
+     * Equivalent to calling {@link #getActivationStatus(GetActivationStatusRequest)} with {@code includeStatusBlob=false}.
+     * Prefer this method for backend-to-backend calls where the status blob is not required,
+     * as it avoids the associated cryptographic operations on the server side.
+     *
+     * @param activationId Activation identifier to lookup information for.
+     * @return {@link GetActivationStatusResponse} with {@code statusBlob} set to {@code null}.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    default GetActivationStatusResponse getActivationStatusWithoutBlob(String activationId) throws PowerAuthClientException {
+        final GetActivationStatusRequest request = new GetActivationStatusRequest();
+        request.setActivationId(activationId);
+        request.setIncludeStatusBlob(false);
+        return getActivationStatus(request);
+    }
+
+    /**
      * Call the removeActivation method of the PowerAuth Server interface.
      *
      * @param request {@link RemoveActivationRequest} instance.
@@ -1961,6 +1979,80 @@ public interface PowerAuthClient {
      * @throws PowerAuthClientException In case REST API call fails.
      */
     GetApplicationConfigResponse getApplicationConfig(String applicationId) throws PowerAuthClientException;
+
+    /**
+     * Create or update a single configuration item.
+     * @param request Create configuration request.
+     * @return Create configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    CreateConfigItemResponse createConfigItem(CreateConfigItemRequest request) throws PowerAuthClientException;
+
+    /**
+     * Create or update a single configuration item.
+     * @param request Create configuration request.
+     * @param queryParams HTTP query parameters.
+     * @param httpHeaders HTTP headers.
+     * @return Create configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    CreateConfigItemResponse createConfigItem(CreateConfigItemRequest request, MultiValueMap<String, String> queryParams, MultiValueMap<String, String> httpHeaders) throws PowerAuthClientException;
+
+    /**
+     * List configuration items.
+     * @param request Get configuration request.
+     * @return Get configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    GetConfigItemsResponse getConfigItems(GetConfigItemsRequest request) throws PowerAuthClientException;
+
+    /**
+     * List configuration items.
+     * @param request Get configuration request.
+     * @param queryParams HTTP query parameters.
+     * @param httpHeaders HTTP headers.
+     * @return Get configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    GetConfigItemsResponse getConfigItems(GetConfigItemsRequest request, MultiValueMap<String, String> queryParams, MultiValueMap<String, String> httpHeaders) throws PowerAuthClientException;
+
+    /**
+     * Remove a single configuration item.
+     * @param request Remove configuration request.
+     * @return Simple response object.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    Response removeConfigItem(RemoveConfigItemRequest request) throws PowerAuthClientException;
+
+    /**
+     * Remove a single configuration item.
+     * @param request Remove configuration request.
+     * @param queryParams HTTP query parameters.
+     * @param httpHeaders HTTP headers.
+     * @return Simple response object.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    Response removeConfigItem(RemoveConfigItemRequest request, MultiValueMap<String, String> queryParams, MultiValueMap<String, String> httpHeaders) throws PowerAuthClientException;
+
+    /**
+     * Fetch the configuration items visible to an SDK caller, with eligibility and cross-scope
+     * precedence applied server-side. Consumed by the enrollment server (the E2EE terminator).
+     * @param request Fetch configuration request.
+     * @return Fetch configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    FetchConfigResponse fetchConfig(FetchConfigRequest request) throws PowerAuthClientException;
+
+    /**
+     * Fetch the configuration items visible to an SDK caller, with eligibility and cross-scope
+     * precedence applied server-side. Consumed by the enrollment server (the E2EE terminator).
+     * @param request Fetch configuration request.
+     * @param queryParams HTTP query parameters.
+     * @param httpHeaders HTTP headers.
+     * @return Fetch configuration store response.
+     * @throws PowerAuthClientException In case REST API call fails.
+     */
+    FetchConfigResponse fetchConfig(FetchConfigRequest request, MultiValueMap<String, String> queryParams, MultiValueMap<String, String> httpHeaders) throws PowerAuthClientException;
 
     /**
      * Fetch a new temporary public key.

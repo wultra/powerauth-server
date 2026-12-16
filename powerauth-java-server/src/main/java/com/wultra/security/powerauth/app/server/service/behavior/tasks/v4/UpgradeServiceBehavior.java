@@ -18,11 +18,14 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.wultra.security.powerauth.app.server.database.model.AdditionalInformation;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationHistoryServiceBehavior;
+import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
 import com.wultra.security.powerauth.app.server.service.crypto.v4.EncryptionServiceAead;
+import com.wultra.security.powerauth.app.server.service.crypto.v4.KeyPairGenerationService;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
@@ -51,7 +54,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
 import java.util.Base64;
 
 /**
@@ -69,10 +71,12 @@ public class UpgradeServiceBehavior {
     private final ActivationContextValidator activationValidator;
     private final EncryptionServiceAead encryptionService;
     private final SharedSecretServiceBehavior sharedSecretServiceBehavior;
+    private final KeyPairGenerationService keyPairGenerationService;
 
     // Helper classes
     private final ObjectMapper objectMapper;
     private final ActivationHistoryServiceBehavior activationHistoryServiceBehavior;
+    private final CryptographyServiceFactory cryptographyServiceFactory;
 
     /**
      * Start upgrade of activation to version 3.
@@ -127,6 +131,12 @@ public class UpgradeServiceBehavior {
                 throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
             }
 
+            final SharedSecretAlgorithm algorithm = SharedSecretAlgorithm.valueOf(requestPayload.getSharedSecretRequest().getAlgorithm());
+            activation.setCryptoAlgorithm(algorithm);
+
+            // Generate new server key pairs
+            keyPairGenerationService.generateServerKeyPairs(activation, algorithm);
+
             // Generate new counter data for V4 ctd_data column
             final HashBasedCounter hashBasedCounter = new HashBasedCounter(ProtocolVersion.V40.getVersion());
             final byte[] ctrData = hashBasedCounter.init();
@@ -137,11 +147,13 @@ public class UpgradeServiceBehavior {
 
             // Derive shared secret, store device public keys and initial factor keys, enable biometry if requested
             final SharedSecretResponsePayload sharedSecretResponsePayload = sharedSecretServiceBehavior.deriveSharedSecret(activation, requestPayload);
-            final SharedSecretAlgorithm algorithm = SharedSecretAlgorithm.valueOf(requestPayload.getSharedSecretRequest().getAlgorithm());
 
             // Set activation upgrade confirmation pending
             activation.setUpgradeConfirmationPending(true);
-            activation.setCryptoAlgorithm(algorithm);
+
+            // Store the activation fingerprint
+            final String activationFingerprint = cryptographyServiceFactory.getService(algorithm).generateActivationFingerprint(activation);
+            activation.setActivationFingerprint(activationFingerprint);
 
             final UpgradeStartResponsePayload responsePayload = new UpgradeStartResponsePayload();
             responsePayload.setSharedSecretResponse(sharedSecretResponsePayload.getSharedSecretResponse());
@@ -235,7 +247,7 @@ public class UpgradeServiceBehavior {
     private SharedSecretRequestPayload parseRequestPayload(byte[] data, String activationId) throws GenericServiceException {
         try {
             return objectMapper.readValue(data, SharedSecretRequestPayload.class);
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             logger.warn("Invalid start upgrade request, activation ID: {}", activationId, ex);
             throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
         }
@@ -252,7 +264,7 @@ public class UpgradeServiceBehavior {
     private byte[] generatedResponsePayload(UpgradeStartResponsePayload responsePayload, String activationId) throws GenericServiceException {
         try {
             return objectMapper.writeValueAsBytes(responsePayload);
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             logger.warn("Invalid start upgrade response, activation ID: {}", activationId, ex);
             throw localizationProvider.buildExceptionForCode(ServiceError.INVALID_REQUEST);
         }

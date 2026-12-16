@@ -102,15 +102,21 @@ For manual changes use SQL scripts:
 - [Oracle script](sql/oracle/migration_1.10.0_2.0.0.sql)
 - [MSSQL script](sql/mssql/migration_1.10.0_2.0.0.sql)
 
+### Added new tables for cryptography protocol version 4
+
+Following tables were added for keys used in cryptography protocol version 4:
+* A new table `pa_device_public_key` has been created to store device public keys for new cryptography algorithms.
+* A new table `pa_server_public_key` has been created to store server public keys for new cryptography algorithms.
+* A new table `pa_server_private_key` has been created to store server private keys for new cryptography algorithms.
+
 ### Added new columns for cryptography protocol version 4
 
 Following columns were added for keys used in cryptography protocol version 4:
 
 * A new column `crypto_algorithm` has been added to the `pa_activation` table to specify the cryptographic algorithm used during activation.
-* A new column `device_public_keys` has been added to the `pa_activation` table to store device public keys for new cryptography algorithms.
-* A new column `server_private_keys` has been added to the `pa_activation` table to store server private keys for new cryptography algorithms.
-* A new column `server_private_keys_encryption` has been added to the `pa_activation` table to configure encryption of server private keys.
-* A new column `server_public_keys` has been added to the `pa_activation` table to store server public keys for new cryptography algorithms.
+* A new column `device_public_key_id` has been added to the `pa_activation` table to reference device public keys associated with the activation.
+* A new column `server_private_key_id` has been added to the `pa_activation` table to reference server private keys associated with the activation.
+* A new column `server_public_key_id` has been added to the `pa_activation` table to reference server public keys associated with the activation.
 * A new column `shared_secret` has been added to the `pa_activation` table to store share secret for new cryptography algorithms.
 * A new column `shared_secret_encryption` has been added to the `pa_activation` table to configure encryption of shared secret values.
 * A new column `confirmation_pending` has been added to the `pa_activation` table to store whether activation confirmation is pending.
@@ -142,6 +148,12 @@ Additionally, existing columns were updated to allow nullable values:
 * The column `master_key_public_base64` in the `pa_master_keypair` table was modified to allow `NULL` values.
 * The column `private_key_base64` in the `pa_temporary_key` table was modified to allow `NULL` values.
 * The column `public_key_base64` in the `pa_temporary_key` table was modified to allow `NULL` values.
+* The column `server_private_key_base64` in the `pa_activation` table was modified to allow `NULL` values.
+* The column `server_public_key_base64` in the `pa_activation` table was modified to allow `NULL` values.
+
+### Added new column for activation fingerprint persistence
+
+The column `activation_fingerprint` was added to the `pa_activation` table to persist activation fingerprints and eliminate repeated computation.
 
 ### Added new columns for activation spawn or move
 
@@ -152,6 +164,14 @@ The columns `parent_activation_id` and `transfer_type` were added to the `pa_act
 Package names in Java code have been updated from historical `io.getlime` to `com.wultra`. Please update package imports in your source code which uses any `io.getlime` packages from PowerAuth server.
 
 ## REST API Changes
+
+### REST API Migration
+
+A new version of REST API has been published under `/rest/v4` endpoints which replace original `/rest/v3` endpoints.
+
+A new PowerAuth REST client is available as `com.wultra.security.powerauth.client.v4.PowerAuthClient`. In case you use the PowerAuth REST client, the migration starts by changing the client class package.
+
+For details how to migrate individual endpoints from version 3 to version 4 of the REST API see [REST API Migration for Version 4](./REST-API-Migration-V4.md).
 
 ### Application Configuration Changes
 
@@ -166,6 +186,14 @@ Application configuration endpoints have been extended to support new configurat
 We have unified validations in PowerAuth server REST API. The error code returned for failed request validations is always `ERR0024`. As a side effect, the error code `ERR0002` used for case when no application ID was set in request is no longer returned.
 
 The validation of requests is now stricter and more complete to ensure data integrity. In case you get the `ERR0024` error in your integration with PowerAuth server, please make sure the requests contain all parameters, as seen in REST API documentation available at `http[s]://[hostname]:[port]/powerauth-java-server/swagger-ui/index.html`.
+
+### Missing Activation Fingerprint for v3 Activations Queried via v4 Status Endpoint
+
+If an activation was created using the `v3` REST API before upgrading to the `2.0.x` release, the activation fingerprint is unavailable (not stored in the database) and will be returned as `null` when queried via the `v4` REST API.
+
+If you need the fingerprint for such activations, use the `v3` REST API. The choice of REST API version is done correctly by applications which use the PowerAuth Restful Integration, such as the Enrollment Server.
+
+Affected `v4` activation status endpoint: `POST /rest/v4/activation/status`
 
 ### Removed Recovery Code Functionality
 

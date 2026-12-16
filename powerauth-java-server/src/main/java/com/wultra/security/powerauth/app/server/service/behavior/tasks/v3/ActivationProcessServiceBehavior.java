@@ -19,8 +19,6 @@
 
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v3;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wultra.security.powerauth.app.server.database.model.KeyType;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
 import com.wultra.security.powerauth.app.server.database.model.enumeration.ActivationStatus;
@@ -30,8 +28,10 @@ import com.wultra.security.powerauth.app.server.service.behavior.tasks.Activatio
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationRemoveServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationValidationServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.CallbackUrlBehavior;
+import com.wultra.security.powerauth.app.server.service.crypto.CryptographyService;
 import com.wultra.security.powerauth.app.server.service.crypto.CryptographyServiceFactory;
 import com.wultra.security.powerauth.app.server.service.crypto.ProtocolVersionValidationService;
+import com.wultra.security.powerauth.app.server.service.crypto.v4.KeyPairGenerationService;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
 import com.wultra.security.powerauth.app.server.service.i18n.LocalizationProvider;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
@@ -48,8 +48,9 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.util.Base64;
 
 /**
@@ -70,6 +71,7 @@ public class ActivationProcessServiceBehavior {
     private final ObjectMapper objectMapper;
     private final ActivationRemoveServiceBehavior activationRemoveServiceBehavior;
     private final ProtocolVersionValidationService protocolVersionValidationService;
+    private final KeyPairGenerationService keyPairGenerationService;
 
     /**
      * Process a new activation which is initialized in the database.
@@ -90,7 +92,7 @@ public class ActivationProcessServiceBehavior {
             com.wultra.security.powerauth.app.server.service.model.request.v3.ActivationLayer2Request layer2Request;
             try {
                 layer2Request = objectMapper.readValue(activationData, com.wultra.security.powerauth.app.server.service.model.request.v3.ActivationLayer2Request.class);
-            } catch (IOException ex) {
+            } catch (JacksonException ex) {
                 logger.warn("Invalid activation request, activation ID: {}", activation.getActivationId());
                 // Activation failed due to invalid ECIES request, rollback transaction
                 throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.INVALID_INPUT_FORMAT);
@@ -107,22 +109,31 @@ public class ActivationProcessServiceBehavior {
             // Validate activation OTP for stage ON_KEY_EXCHANGE
             activationValidationServiceBehavior.validateActivationOtp(CommitPhase.ON_KEY_EXCHANGE, layer2Request.getActivationOtp(), activation, null);
 
+            // Generate new server key pairs
+            keyPairGenerationService.generateServerKeyPairs(activation, SharedSecretAlgorithm.EC_P256);
+
+            final CryptographyService cryptographyService = cryptographyServiceFactory.getService(SharedSecretAlgorithm.EC_P256);
+
             // Extract the device public key from request
             final byte[] devicePublicKeyBytes = Base64.getDecoder().decode(retrievedDevicePublicKey);
             BasePublicKey devicePublicKey = null;
             try {
-                devicePublicKey = cryptographyServiceFactory.getService(SharedSecretAlgorithm.EC_P256).convertDevicePublicKey(KeyType.ECDSA_P256, devicePublicKeyBytes);
+                devicePublicKey = cryptographyService.convertDevicePublicKey(KeyType.ECDSA_P256, devicePublicKeyBytes);
             } catch (GenericServiceException e) {
                 logger.warn("Invalid public key, activation ID: {}", activation.getActivationId());
                 logger.debug("Invalid public key, activation ID: {}", activation.getActivationId(), e);
                 handleInvalidPublicKey(activation);
             }
-            cryptographyServiceFactory.getService(SharedSecretAlgorithm.EC_P256).storeDevicePublicKey(activation, devicePublicKey);
+            cryptographyService.storeDevicePublicKey(activation, devicePublicKey);
 
             // Initialize hash based counter
             final HashBasedCounter counter = new HashBasedCounter(protocolVersion);
             final byte[] ctrData = counter.init();
             final String ctrDataBase64 = Base64.getEncoder().encodeToString(ctrData);
+
+            // Store the activation fingerprint
+            final String activationFingerprint = cryptographyService.generateActivationFingerprint(activation);
+            activation.setActivationFingerprint(activationFingerprint);
 
             // Update and persist the activation record
             changeActivationStatusAndDeleteParent(activation, layer2Request);
@@ -153,7 +164,7 @@ public class ActivationProcessServiceBehavior {
 
             // Encrypt response data
             return (EciesEncryptedResponse) decryptionResult.getServerEncryptor().encryptResponse(responseData);
-        } catch (EncryptorException | JsonProcessingException ex) {
+        } catch (EncryptorException | JacksonException ex) {
             logger.error(ex.getMessage(), ex);
             // Rollback transaction to avoid data inconsistency because of cryptography errors
             throw localizationProvider.buildRollbackingExceptionForCode(ServiceError.DECRYPTION_FAILED);

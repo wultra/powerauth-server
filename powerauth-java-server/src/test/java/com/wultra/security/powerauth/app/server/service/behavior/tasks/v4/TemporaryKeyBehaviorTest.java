@@ -18,22 +18,19 @@
  */
 package com.wultra.security.powerauth.app.server.service.behavior.tasks.v4;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSObjectJSON;
 import com.nimbusds.jwt.JWTClaimsSet;
-import com.wultra.security.powerauth.app.server.converter.PublicKeysConverter;
 import com.wultra.security.powerauth.app.server.database.model.KeyType;
-import com.wultra.security.powerauth.app.server.database.model.PublicKeyRegistry;
 import com.wultra.security.powerauth.app.server.database.model.entity.ActivationRecordEntity;
 import com.wultra.security.powerauth.app.server.database.repository.ActivationRepository;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ApplicationServiceBehavior;
+import com.wultra.security.powerauth.app.server.service.crypto.KeyProvider;
 import com.wultra.security.powerauth.app.server.service.exceptions.GenericServiceException;
-import com.wultra.security.powerauth.app.server.service.model.SdkConfiguration;
 import com.wultra.security.powerauth.app.server.service.model.ServiceError;
 import com.wultra.security.powerauth.app.server.service.model.response.v4.ActivationLayer2Response;
-import com.wultra.security.powerauth.app.server.service.util.SdkConfigurationSerializer;
 import com.wultra.security.powerauth.app.server.service.util.jwt.JWSAlgorithmMLDSA;
 import com.wultra.security.powerauth.app.server.util.TemporaryKeyTestService;
 import com.wultra.security.powerauth.client.model.entity.ApplicationVersion;
@@ -56,6 +53,8 @@ import com.wultra.security.powerauth.crypto.lib.enums.EcCurve;
 import com.wultra.security.powerauth.crypto.lib.generator.KeyGenerator;
 import com.wultra.security.powerauth.crypto.lib.model.exception.CryptoProviderException;
 import com.wultra.security.powerauth.crypto.lib.model.exception.GenericCryptoException;
+import com.wultra.security.powerauth.crypto.lib.sdk.SdkConfiguration;
+import com.wultra.security.powerauth.crypto.lib.sdk.SdkConfigurationSerializer;
 import com.wultra.security.powerauth.crypto.lib.util.KeyConvertor;
 import com.wultra.security.powerauth.crypto.lib.v4.api.PqcDsa;
 import com.wultra.security.powerauth.crypto.lib.v4.api.PqcDsaKeyConvertor;
@@ -85,13 +84,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.KeyPair;
 import java.security.PublicKey;
-import java.security.spec.InvalidKeySpecException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-import static org.hibernate.validator.internal.util.Contracts.assertNotNull;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -108,7 +105,6 @@ class TemporaryKeyBehaviorTest {
     private static final KeyConvertor KEY_CONVERTOR_EC = new KeyConvertor();
     private static final PqcDsa PQC_DSA = new MlDsa();
     private static final PqcDsaKeyConvertor KEY_CONVERTOR_PQC_DSA = new MlDsaKeyConvertor();
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private static final SharedSecret SHARED_SECRET_ECDHE = SharedSecretFactory.getEcdhe();
     private static final SharedSecret SHARED_SECRET_HYBRID_ML_L3 = SharedSecretFactory.getHybridMlL3();
@@ -119,22 +115,22 @@ class TemporaryKeyBehaviorTest {
     private final ActivationServiceBehavior activationServiceBehavior;
     private final ActivationCreateServiceBehavior activationServiceBehaviorV4;
     private final ActivationRepository activationRepository;
-    private final PublicKeysConverter publicKeysConverter;
-    private final SdkConfigurationSerializer sdkConfigurationSerializer;
+    private final KeyProvider keyProvider;
 
     private final TemporaryKeyTestService temporaryKeyTestService;
+    private final ObjectMapper objectMapper;
 
     @Autowired
-    TemporaryKeyBehaviorTest(TemporaryKeyBehaviorAead temporaryKeyBehavior, ApplicationServiceBehavior applicationServiceBehavior, ApplicationDetailServiceBehavior applicationDetailServiceBehavior, ActivationServiceBehavior activationServiceBehavior, ActivationCreateServiceBehavior activationServiceBehaviorV4, ActivationRepository activationRepository, PublicKeysConverter publicKeysConverter, SdkConfigurationSerializer sdkConfigurationSerializer, TemporaryKeyTestService temporaryKeyTestService) {
+    TemporaryKeyBehaviorTest(TemporaryKeyBehaviorAead temporaryKeyBehavior, ApplicationServiceBehavior applicationServiceBehavior, ApplicationDetailServiceBehavior applicationDetailServiceBehavior, ActivationServiceBehavior activationServiceBehavior, ActivationCreateServiceBehavior activationServiceBehaviorV4, ActivationRepository activationRepository, KeyProvider keyProvider, TemporaryKeyTestService temporaryKeyTestService, ObjectMapper objectMapper) {
         this.temporaryKeyBehavior = temporaryKeyBehavior;
         this.applicationServiceBehavior = applicationServiceBehavior;
         this.applicationDetailServiceBehavior = applicationDetailServiceBehavior;
         this.activationServiceBehavior = activationServiceBehavior;
         this.activationServiceBehaviorV4 = activationServiceBehaviorV4;
         this.activationRepository = activationRepository;
-        this.publicKeysConverter = publicKeysConverter;
-        this.sdkConfigurationSerializer = sdkConfigurationSerializer;
+        this.keyProvider = keyProvider;
         this.temporaryKeyTestService = temporaryKeyTestService;
+        this.objectMapper = objectMapper;
     }
 
     @Test
@@ -197,7 +193,7 @@ class TemporaryKeyBehaviorTest {
         assertNull(claims.getClaim("activationId"));
         assertNotNull(claims.getClaim("sharedSecretResponse"));
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         assertNotNull(serverResponse.getSalt());
         assertNotNull(serverResponse.getEncapsulatedKeys().get(0));
         assertNotNull(serverResponse.getEncapsulatedKeys().get(1));
@@ -247,7 +243,7 @@ class TemporaryKeyBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         assertNotNull(serverResponse.getSalt());
         assertNotNull(serverResponse.getEncapsulatedKeys().get(0));
         // extract temporary key and use it during an activation
@@ -273,7 +269,7 @@ class TemporaryKeyBehaviorTest {
         assertEquals(activationId, claimsActivation.getClaim("activationId"));
         assertNotNull(claimsActivation.getClaim("sharedSecretResponse"));
         final Object claimActivation = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponseActivation = OBJECT_MAPPER.convertValue(claimActivation, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponseActivation = objectMapper.convertValue(claimActivation, SharedSecretResponse.class);
         assertNotNull(serverResponseActivation.getSalt());
         assertNotNull(serverResponseActivation.getEncapsulatedKeys().get(0));
     }
@@ -287,7 +283,7 @@ class TemporaryKeyBehaviorTest {
 
         final String temporaryKeyId = claims.getSubject();
         final Object claim = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponse = OBJECT_MAPPER.convertValue(claim, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponse = objectMapper.convertValue(claim, SharedSecretResponse.class);
         assertNotNull(serverResponse.getSalt());
         assertNotNull(serverResponse.getEncapsulatedKeys().get(0));
         assertNotNull(serverResponse.getEncapsulatedKeys().get(1));
@@ -316,7 +312,7 @@ class TemporaryKeyBehaviorTest {
         assertEquals(activationId, claimsActivation.getClaim("activationId"));
         assertNotNull(claimsActivation.getClaim("sharedSecretResponse"));
         final Object claimActivation = claims.getClaim("sharedSecretResponse");
-        final SharedSecretResponse serverResponseActivation = OBJECT_MAPPER.convertValue(claimActivation, SharedSecretResponse.class);
+        final SharedSecretResponse serverResponseActivation = objectMapper.convertValue(claimActivation, SharedSecretResponse.class);
         assertNotNull(serverResponseActivation.getSalt());
         assertNotNull(serverResponseActivation.getEncapsulatedKeys().get(0));
         assertNotNull(serverResponseActivation.getEncapsulatedKeys().get(1));
@@ -392,7 +388,7 @@ class TemporaryKeyBehaviorTest {
                 EncryptorId.ACTIVATION_LAYER_2,
                 new EncryptorParameters("4.0", applicationKey, null, temporaryKeyId),
                 new AeadSecrets(temporarySharedSecret.getEncoded(), applicationSecret));
-        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(OBJECT_MAPPER.writeValueAsBytes(activationLayer2Request));
+        final AeadEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(objectMapper.writeValueAsBytes(activationLayer2Request));
 
         final CreateActivationRequest activationRequest = new CreateActivationRequest();
         activationRequest.setUserId(UUID.randomUUID().toString());
@@ -411,7 +407,7 @@ class TemporaryKeyBehaviorTest {
         encryptedResponse.setEncryptedData(createActivationResponse.getEncryptedData());
         encryptedResponse.setTimestamp(createActivationResponse.getTimestamp());
         final byte[] decryptedResponse = clientEncryptor.decryptResponse(encryptedResponse);
-        final ActivationLayer2Response layer2Response = OBJECT_MAPPER.readValue(decryptedResponse, ActivationLayer2Response.class);
+        final ActivationLayer2Response layer2Response = objectMapper.readValue(decryptedResponse, ActivationLayer2Response.class);
         return new ActivationContext(activationSharedSecretRequest.getSharedSecretClientContext(), layer2Response);
     }
 
@@ -425,29 +421,27 @@ class TemporaryKeyBehaviorTest {
 
     private PublicKey getServerPublicEcKey(String activationId) throws Exception {
         final ActivationRecordEntity activation = activationRepository.findActivationWithoutLock(activationId).orElseThrow(() -> new IllegalStateException("Missing activation"));
-        final String serverPublicKeys = activation.getServerPublicKeys();
-        final PublicKeyRegistry publicKeyRegistry = publicKeysConverter.fromDBValue(serverPublicKeys);
-        return publicKeyRegistry.getPublicKey(KeyType.ECDSA_P384).orElseThrow(() -> new IllegalStateException("Missing public key"));
+        return keyProvider.getServerPublicKey(activation, KeyType.ECDSA_P384)
+                .orElseThrow(() -> new IllegalStateException("Missing public key"));
     }
 
     private PublicKey getServerPublicPqcKey(String activationId) throws Exception {
         final ActivationRecordEntity activation = activationRepository.findActivationWithoutLock(activationId).orElseThrow(() -> new IllegalStateException("Missing activation"));
-        final String serverPublicKeys = activation.getServerPublicKeys();
-        final PublicKeyRegistry publicKeyRegistry = publicKeysConverter.fromDBValue(serverPublicKeys);
-        return publicKeyRegistry.getPublicKey(KeyType.MLDSA_65).orElseThrow(() -> new IllegalStateException("Missing public key"));
+        return keyProvider.getServerPublicKey(activation, KeyType.MLDSA_65)
+                .orElseThrow(() -> new IllegalStateException("Missing public key"));
     }
 
-    private PublicKey getMasterPublicEcKey(ApplicationVersion applicationVersion) throws GenericCryptoException, InvalidKeySpecException, CryptoProviderException, GenericServiceException {
+    private PublicKey getMasterPublicEcKey(ApplicationVersion applicationVersion) throws Exception {
         final String mobileSdkConfig = applicationVersion.getMobileSdkConfig();
-        final SdkConfiguration sdkConfiguration = sdkConfigurationSerializer.deserialize(mobileSdkConfig);
+        final SdkConfiguration sdkConfiguration = SdkConfigurationSerializer.deserialize(mobileSdkConfig);
         final String masterPublicKeyBase64 = Objects.requireNonNull(sdkConfiguration).masterPublicKeyP384();
         final byte[] masterPublicKeyBytes = Base64.getDecoder().decode(masterPublicKeyBase64);
         return KEY_CONVERTOR_EC.convertBytesToPublicKey(EcCurve.P384, masterPublicKeyBytes);
     }
 
-    private PublicKey getMasterPublicPqcKey(ApplicationVersion applicationVersion) throws GenericCryptoException, GenericServiceException {
+    private PublicKey getMasterPublicPqcKey(ApplicationVersion applicationVersion) throws Exception {
         final String mobileSdkConfig = applicationVersion.getMobileSdkConfig();
-        final SdkConfiguration sdkConfiguration = sdkConfigurationSerializer.deserialize(mobileSdkConfig);
+        final SdkConfiguration sdkConfiguration = SdkConfigurationSerializer.deserialize(mobileSdkConfig);
         final String masterPublicKeyBase64 = Objects.requireNonNull(sdkConfiguration).masterPublicKeyMlDsa65();
         final byte[] masterPublicKeyBytes = Base64.getDecoder().decode(masterPublicKeyBase64);
         return KEY_CONVERTOR_PQC_DSA.convertBytesToPublicKey(masterPublicKeyBytes);

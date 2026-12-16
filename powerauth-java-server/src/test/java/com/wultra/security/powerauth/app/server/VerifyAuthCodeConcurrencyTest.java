@@ -1,6 +1,6 @@
 package com.wultra.security.powerauth.app.server;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.ActivationServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.v3.ActivationCreateServiceBehavior;
 import com.wultra.security.powerauth.app.server.service.behavior.tasks.v3.ApplicationDetailServiceBehavior;
@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream;
 import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @SpringBootTest
 @ExtendWith(SpringExtension.class)
@@ -51,6 +52,9 @@ public class VerifyAuthCodeConcurrencyTest {
 
     private final KeyConvertor keyConvertor = new KeyConvertor();
     private final EncryptorFactory encryptorFactory = new EncryptorFactory();
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Test
     public void testVerifyAuthCodeConcurrent() throws Exception {
@@ -96,7 +100,7 @@ public class VerifyAuthCodeConcurrencyTest {
         );
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        new ObjectMapper().writeValue(baos, requestL2);
+        objectMapper.writeValue(baos, requestL2);
         final EciesEncryptedRequest encryptedRequest = clientEncryptor.encryptRequest(baos.toByteArray());
 
         // Create activation
@@ -124,7 +128,7 @@ public class VerifyAuthCodeConcurrencyTest {
                 VerifySignatureRequest verifySignatureRequest = new VerifySignatureRequest();
                 verifySignatureRequest.setActivationId(createActivationResponse.getActivationId());
                 verifySignatureRequest.setApplicationKey(createApplicationVersionResponse.getApplicationKey());
-                verifySignatureRequest.setSignatureType(SignatureType.KNOWLEDGE);
+                verifySignatureRequest.setSignatureType(SignatureType.POSSESSION_KNOWLEDGE);
                 verifySignatureRequest.setData("data");
                 verifySignatureRequest.setSignature("bad signature");
                 onlineAuthenticationServiceBehavior.verifySignature(verifySignatureRequest, null);
