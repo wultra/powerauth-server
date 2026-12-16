@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.3.0] - 2026-12-16
 
-
 ### Added
 
 - Added an optional `statusReason` attribute to the operation callback; it is sent only when listed in the callback `attributes` [(#2487)](https://github.com/wultra/powerauth-server/issues/2487)
@@ -35,7 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## [2.2.0] - 2026-07-20
-
 
 ### Added
 
