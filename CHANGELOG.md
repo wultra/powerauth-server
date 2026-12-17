@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated the JDBC drivers bundled in the Docker images: PostgreSQL 42.7.15, Microsoft SQL Server 13.6.3 and Oracle 23.26.4; the PostgreSQL `ssl` property now accepts only `true`, `false` or an empty value, see the migration guide
 
 ### Fixed
+- Fixed `additionalData` of the create activation request not being stored with the activation; the attribute is now also available in the v4 API [(#2499)](https://github.com/wultra/powerauth-server/issues/2499)
 - Restored numeric (epoch-millisecond) serialization of operation callback timestamps, which regressed to ISO-8601 strings after the Jackson 3 upgrade and broke callback consumers that parse the timestamps as numbers [(#2436)](https://github.com/wultra/powerauth-server/issues/2436)
 - Fixed authenticator data deserialization when extensions are present, which could fail after the Jackson 3 upgrade [(#2444)](https://github.com/wultra/powerauth-server/issues/2444)
 - Fixed the build time in `/actuator/info` showing `1980-02-01` when built with Maven 3.10 or newer [(#2468)](https://github.com/wultra/powerauth-server/issues/2468)

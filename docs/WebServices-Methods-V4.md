@@ -716,18 +716,19 @@ REST endpoint: `POST /rest/v4/activation/create`
 
 `CreateActivationRequest`
 
-| Type     | Name                        | Description                                                                     |
-|----------|-----------------------------|---------------------------------------------------------------------------------|
-| `String` | `userId`                    | User ID                                                                         |
-| `Date`   | `timestampActivationExpire` | Timestamp after when the activation cannot be completed anymore                 |
-| `Long`   | `maxFailureCount`           | How many failures are allowed for this activation                               |
-| `String` | `applicationKey`            | A key (identifier) of an application, associated with given application version |
-| `String` | `temporaryKeyId`            | Identifier of the temporary key for encryption                                  |
-| `String` | `encryptedData`             | Base64 encoded encrypted data (AEAD)                                            |
-| `String` | `nonce`                     | Nonce value used for AEAD encryption                                            |
-| `String` | `activationOtp`             | Optional activation OTP                                                         |
-| `String` | `protocolVersion`           | Cryptography protocol version                                                   |
-| `Long`   | `timestamp`                 | Unix timestamp in milliseconds for AEAD                                         |
+| Type                  | Name                        | Description                                                                           |
+|-----------------------|-----------------------------|---------------------------------------------------------------------------------------|
+| `String`              | `userId`                    | User ID                                                                               |
+| `Date`                | `timestampActivationExpire` | Timestamp after when the activation cannot be completed anymore                       |
+| `Long`                | `maxFailureCount`           | How many failures are allowed for this activation                                     |
+| `String`              | `applicationKey`            | A key (identifier) of an application, associated with given application version       |
+| `String`              | `temporaryKeyId`            | Identifier of the temporary key for encryption                                        |
+| `String`              | `encryptedData`             | Base64 encoded encrypted data (AEAD)                                                  |
+| `String`              | `nonce`                     | Nonce value used for AEAD encryption                                                  |
+| `String`              | `activationOtp`             | Optional activation OTP                                                               |
+| `String`              | `protocolVersion`           | Cryptography protocol version                                                         |
+| `Long`                | `timestamp`                 | Unix timestamp in milliseconds for AEAD                                               |
+| `Map<String, Object>` | `additionalData`            | The activation's custom attributes set through a private API in a free JSON structure |
 
 Encrypted request should contain following data (as JSON):
 - `sharedSecretRequest` – Shared secret request including:

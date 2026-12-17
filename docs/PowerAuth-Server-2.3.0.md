@@ -47,6 +47,12 @@ The `OPERATION_STATUS_CHANGE` callback supports a new optional attribute `status
 
 The attribute is not sent by default. To receive it, add `statusReason` to the `attributes` of the callback using the callback create or update API. Existing callbacks are not affected.
 
+## Create Activation Additional Data
+
+The `additionalData` attribute of the create activation request (`/rest/v3/activation/create` and `/rest/v4/activation/create`) is now stored with the created activation, in the same way as for the init activation request. Previously, the attribute was ignored in v3 and not available in v4.
+
+The stored value is returned in the activation status and activation list responses and, when enabled in the callback `attributes`, in activation callbacks.
+
 ## Dependency Updates
 
 ### Docker Base Image
