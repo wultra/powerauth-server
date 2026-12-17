@@ -215,6 +215,7 @@ public class ActivationCreateServiceBehavior {
         initRequest.setActivationOtp(activationOtp);
         initRequest.setActivationOtpValidation(activationOtpValidation);
         initRequest.setCommitPhase(com.wultra.security.powerauth.client.model.enumeration.CommitPhase.ON_COMMIT);
+        initRequest.setAdditionalData(request.getAdditionalData());
         final InitActivationResponse initResponse = activationInitServiceBehavior.initActivation(initRequest);
         final String activationId = initResponse.getActivationId();
         final ActivationRecordEntity activation = activationQueryService.findActivationForUpdate(activationId).orElseThrow(() -> {
