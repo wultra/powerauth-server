@@ -57,6 +57,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.security.KeyPair;
 import java.security.interfaces.ECPublicKey;
 import java.util.Base64;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -191,9 +192,12 @@ class ActivationServiceBehaviorTest {
         request.setTimestamp(encryptedRequest.getTimestamp());
         request.setMac(encryptedRequest.getMac());
         request.setEncryptedData(encryptedRequest.getEncryptedData());
+        request.setAdditionalData(Map.of("jti", "unique_value"));
         final CreateActivationResponse response = tested.createActivation(request);
 
-        assertEquals(ActivationStatus.PENDING_COMMIT, getActivationStatus(response.getActivationId()));
+        final GetActivationStatusResponse statusResponse = getActivationStatusResponse(response.getActivationId());
+        assertEquals(ActivationStatus.PENDING_COMMIT, statusResponse.getActivationStatus());
+        assertEquals(Map.of("jti", "unique_value"), objectMapper.readValue((String) statusResponse.getAdditionalData(), Map.class));
     }
 
     @Test

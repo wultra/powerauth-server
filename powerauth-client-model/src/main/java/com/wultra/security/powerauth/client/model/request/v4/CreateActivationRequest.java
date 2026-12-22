@@ -28,6 +28,7 @@ import lombok.Data;
 import lombok.ToString;
 
 import java.util.Date;
+import java.util.Map;
 
 /**
  * Model class representing request for creating activation (V4).
@@ -78,5 +79,8 @@ public class CreateActivationRequest {
     @NotNull(message = "Timestamp must not be null when creating activation")
     @Positive(message = "Timestamp must be positive when creating activation")
     private Long timestamp;
+
+    @Schema(description = "The activation's custom attributes set through a private API in a free JSON structure.", example = "{\"jti\":\"unique_value\"}")
+    private Map<String, Object> additionalData;
 
 }

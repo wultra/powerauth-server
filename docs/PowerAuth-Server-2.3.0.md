@@ -46,3 +46,39 @@ Requests without `activationId` are not affected.
 The `OPERATION_STATUS_CHANGE` callback supports a new optional attribute `statusReason` with the reason of the operation status change (currently only the reason passed when the operation is canceled), or `null` when no reason was set.
 
 The attribute is not sent by default. To receive it, add `statusReason` to the `attributes` of the callback using the callback create or update API. Existing callbacks are not affected.
+
+## Create Activation Additional Data
+
+The `additionalData` attribute of the create activation request (`/rest/v3/activation/create` and `/rest/v4/activation/create`) is now stored with the created activation, in the same way as for the init activation request. Previously, the attribute was ignored in v3 and not available in v4.
+
+The stored value is returned in the activation status and activation list responses and, when enabled in the callback `attributes`, in activation callbacks.
+
+## Dependency Updates
+
+### Docker Base Image
+
+The Docker images are based on the updated Wultra base images `jre-semeru-25-liquibase-4_10` and `jre-semeru-25_9` with glibc security fixes. The new base image sets the JVM DNS cache TTL (`networkaddress.cache.ttl`) to 30 seconds, so DNS changes are picked up within 30 seconds. No action is required.
+
+### JDBC Drivers
+
+The Docker images bundle updated JDBC drivers:
+
+| Database | Driver | Version |
+|---|---|---|
+| PostgreSQL | `org.postgresql:postgresql` | 42.7.15 |
+| Microsoft SQL Server | `com.microsoft.sqlserver:mssql-jdbc` | 13.6.3 |
+| Oracle | `com.oracle.database.jdbc:ojdbc11` | 23.26.4 |
+
+#### PostgreSQL: `ssl` Connection Property
+
+<!-- begin box warning -->
+**Breaking change:** when the JDBC URL does not set `sslmode`, the `ssl` property now accepts only `true`, `false` or an empty value (case-insensitive). Any other value, for example `ssl=1`, `ssl=on`, `ssl=require` or `ssl=verify-full`, makes the connection fail with `Invalid ssl value` (SQLState `08001`). Previously, such values were silently treated as `sslmode=prefer`.
+<!-- end -->
+
+If your datasource URL sets `ssl` to any other value, replace it with `sslmode`:
+
+```
+jdbc:postgresql://host:5432/db?sslmode=require
+```
+
+URLs that already use `sslmode` are not affected.

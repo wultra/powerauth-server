@@ -373,6 +373,7 @@ class ActivationServiceBehaviorTest {
         request.setNonce(encryptedRequest.getNonce());
         request.setTimestamp(encryptedRequest.getTimestamp());
         request.setEncryptedData(encryptedRequest.getEncryptedData());
+        request.setAdditionalData(Map.of("jti", "unique_value"));
         final CreateActivationResponse response = tested.createActivation(request);
         assertNotNull(response.getActivationId());
         assertNotNull(response.getEncryptedData());
@@ -388,7 +389,9 @@ class ActivationServiceBehaviorTest {
         assertNull(responseL2.getServerPublicKeys().getMldsa());
         assertEquals(response.getActivationId(), responseL2.getActivationId());
 
-        assertEquals(ActivationStatus.PENDING_COMMIT, getActivationStatus(response.getActivationId()));
+        final GetActivationStatusResponse statusResponse = getActivationStatusResponse(response.getActivationId());
+        assertEquals(ActivationStatus.PENDING_COMMIT, statusResponse.getActivationStatus());
+        assertEquals(Map.of("jti", "unique_value"), objectMapper.readValue((String) statusResponse.getAdditionalData(), Map.class));
     }
 
     @Test
