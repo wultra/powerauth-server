@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** Creating an operation is now rejected when a parameter value contains any of the Unicode bidirectional formatting characters `U+202A`-`U+202E` or `U+2066`-`U+2069` (CVE-2021-42574). The validation can be disabled with `powerauth.service.operation.validateUnicodeControlChars=false` (env `POWERAUTH_SERVER_OPERATION_VALIDATE_UNICODE_CONTROL_CHARS`) [(#2482)](https://github.com/wultra/powerauth-server/issues/2482)
+- Updated Spring Boot to 4.2.x
 - Updated the Docker base images to `jre-semeru-25-liquibase-4_10` and `jre-semeru-25_9` with glibc security fixes and the JVM DNS cache TTL set to 30 seconds
 - Updated the JDBC drivers bundled in the Docker images: PostgreSQL 42.7.15, Microsoft SQL Server 13.6.3 and Oracle 23.26.4; the PostgreSQL `ssl` property now accepts only `true`, `false` or an empty value, see the migration guide
 
