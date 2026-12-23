@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated Spring Boot to 4.2.x
+- Replaced the `swagger-annotations-jakarta` dependency with `swagger-annotations` 3.0.0, which also changes the transitive dependencies of the client and FIDO2 model libraries [(#2507)](https://github.com/wultra/powerauth-server/issues/2507)
 
 
 ## [2.3.0] - 2026-12-22
