@@ -93,7 +93,7 @@
 
         <!-- Documentation Dependencies -->
         <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
-        <swagger-annotations-jakarta.version>2.2.56</swagger-annotations-jakarta.version>
+        <swagger-annotations.version>3.0.0</swagger-annotations.version>
 
         <!-- Scheduled Job Dependencies -->
         <shedlock.version>7.12.0</shedlock.version>
@@ -156,8 +156,8 @@
 
             <dependency>
                 <groupId>io.swagger.core.v3</groupId>
-                <artifactId>swagger-annotations-jakarta</artifactId>
-                <version>${swagger-annotations-jakarta.version}</version>
+                <artifactId>swagger-annotations</artifactId>
+                <version>${swagger-annotations.version}</version>
             </dependency>
 
             <!-- Logging -->
